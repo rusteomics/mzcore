@@ -269,6 +269,20 @@ impl std::ops::Add<Self> for MassOutput {
     }
 }
 
+impl<'a> std::ops::Add<&'a MassOutput> for &'a MassOutput {
+    type Output = MassOutput;
+
+    fn add(self, rhs: &'a MassOutput) -> Self::Output {
+        let mut labels = self.labels.clone();
+        labels.extend_from_slice(&rhs.labels);
+        MassOutput {
+            mass: self.mass + rhs.mass,
+            charge: self.charge + rhs.charge,
+            labels,
+        }
+    }
+}
+
 impl std::ops::Sub<Self> for MassOutput {
     type Output = Self;
 

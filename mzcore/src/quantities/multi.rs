@@ -15,13 +15,117 @@ use crate::{
 /// A collection of potentially multiple of the generic type, it is used be able to easily
 /// combine multiple of this multi struct into all possible combinations.
 #[derive(Clone, Debug, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize)]
-pub struct Multi<M>(ThinVec<M>);
+pub enum Multi<M> {
+    Single(M),
+    Many(ThinVec<M>),
+}
 
 impl<M> Multi<M> {
     /// Get the single value if there is only one value, None otherwise
     #[must_use]
-    pub fn single(mut self) -> Option<M> {
-        if self.len() == 1 { self.0.pop() } else { None }
+    pub fn single(self) -> Option<M> {
+        match self {
+            Self::Single(m) => Some(m),
+            Self::Many(mut m) => {
+                if m.len() == 1 {
+                    m.pop()
+                } else {
+                    None
+                }
+            }
+        }
+    }
+
+    fn map<O>(self, f: impl Fn(M) -> O) -> Multi<O> {
+        match self {
+            Self::Single(m) => Multi::Single(f(m)),
+            Self::Many(m) => m.into_iter().map(f).collect(),
+        }
+    }
+
+    fn ref_map<'a, O>(&'a self, f: impl Fn(&'a M) -> O) -> Multi<O> {
+        match self {
+            Self::Single(m) => Multi::Single(f(m)),
+            Self::Many(m) => m.iter().map(f).collect(),
+        }
+    }
+
+    fn try_map<O>(self, f: impl Fn(M) -> Option<O>) -> Option<Multi<O>> {
+        match self {
+            Self::Single(m) => f(m).map(Multi::Single),
+            Self::Many(m) => m.into_iter().map(f).collect(),
+        }
+    }
+
+    fn ref_product<'s, 'o, O>(
+        &'s self,
+        other: &'o Self,
+        f: impl Fn(&'s M, &'o M) -> O,
+    ) -> Multi<O> {
+        match (self, other) {
+            (Self::Single(a), Self::Single(b)) => Multi::Single(f(a, b)),
+            (Self::Single(a), Self::Many(b)) => b.iter().map(|b| f(a, b)).collect(),
+            (Self::Many(a), Self::Single(b)) => a.iter().map(|a| f(a, b)).collect(),
+            (Self::Many(a), Self::Many(b)) => {
+                let mut v = ThinVec::new();
+                v.reserve_exact(a.len() * b.len());
+                for a in a {
+                    for b in b {
+                        v.push(f(a, b))
+                    }
+                }
+                Multi::Many(v)
+            }
+        }
+    }
+
+    fn semi_ref_product<O>(self, other: &Self, f: impl for<'i> Fn(&'i M, &'i M) -> O) -> Multi<O> {
+        match (self, other) {
+            (Self::Single(a), Self::Single(b)) => Multi::Single(f(&a, b)),
+            (Self::Single(a), Self::Many(b)) => b.iter().map(|b| f(&a, b)).collect(),
+            (Self::Many(a), Self::Single(b)) => a.iter().map(|a| f(a, b)).collect(),
+            (Self::Many(a), Self::Many(b)) => {
+                let mut v = ThinVec::new();
+                v.reserve_exact(a.len() * b.len());
+                for a in a {
+                    for b in b {
+                        v.push(f(&a, b))
+                    }
+                }
+                Multi::Many(v)
+            }
+        }
+    }
+}
+
+impl<M: Clone> Multi<M> {
+    fn product<O>(self, other: Self, f: impl Fn(M, M) -> O) -> Multi<O> {
+        match (self, other) {
+            (Self::Single(a), Self::Single(b)) => Multi::Single(f(a, b)),
+            (Self::Single(a), Self::Many(b)) => b.into_iter().map(|b| f(a.clone(), b)).collect(),
+            (Self::Many(a), Self::Single(b)) => a.into_iter().map(|a| f(a, b.clone())).collect(),
+            (Self::Many(ref a), Self::Many(ref b)) => {
+                let mut v = ThinVec::new();
+                v.reserve_exact(a.len() * b.len());
+                for a in a {
+                    for b in b {
+                        v.push(f(a.clone(), b.clone()))
+                    }
+                }
+                Multi::Many(v)
+            }
+        }
+    }
+}
+
+impl<M> Deref for Multi<M> {
+    type Target = [M];
+
+    fn deref(&self) -> &Self::Target {
+        match self {
+            Self::Single(m) => std::slice::from_ref(m),
+            Self::Many(m) => &m,
+        }
     }
 }
 
@@ -33,20 +137,17 @@ impl<M: MassOutputType> Multi<M> {
         self,
         isotopes: &[(Element, Option<NonZeroU16>)],
     ) -> Option<Self> {
-        self.0
-            .into_iter()
-            .map(|o| o.with_global_isotope_modifications(isotopes))
-            .collect()
+        self.try_map(|o| o.with_global_isotope_modifications(isotopes))
     }
 
     pub(crate) fn with_label(self, label: &AmbiguousLabel) -> Self {
-        Self(self.0.iter().cloned().map(|o| o.with_label(label.clone())).collect())
+        self.map(|o| o.with_label(label.clone()))
     }
 }
 
 impl From<Multi<MassOutput>> for Multi<Mass> {
     fn from(value: Multi<MassOutput>) -> Self {
-        value.0.into_iter().map(|o| o.mass()).collect()
+        value.map(|o| o.mass())
     }
 }
 
@@ -54,7 +155,10 @@ impl<M: Eq + std::hash::Hash + Clone> Multi<M> {
     /// Get all unique values
     #[must_use]
     pub fn unique(&self) -> Self {
-        self.0.iter().unique().cloned().collect()
+        match self {
+            Self::Single(m) => Self::Single(m.clone()),
+            Self::Many(m) => m.iter().unique().cloned().collect(),
+        }
     }
 }
 
@@ -65,22 +169,17 @@ where
 {
     /// Get the bounds for the mass
     pub fn mass_bounds(&'a self) -> MinMaxResult<&'a M> {
-        self.0.iter().minmax_by_key(|f| OrderedMass::from(f))
-    }
-}
-
-impl<M> Deref for Multi<M> {
-    type Target = [M];
-
-    fn deref(&self) -> &Self::Target {
-        &self.0
+        match self {
+            Self::Single(m) => MinMaxResult::OneElement(m),
+            Self::Many(m) => m.iter().minmax_by_key(|f| OrderedMass::from(f)),
+        }
     }
 }
 
 impl<M: Default> Default for Multi<M> {
     // Default is one empty M to make the cartesian product with a default return useful results
     fn default() -> Self {
-        Self(vec![M::default()].into())
+        Self::Single(M::default())
     }
 }
 
@@ -91,7 +190,7 @@ where
     type Output = Multi<M>;
 
     fn neg(self) -> Self::Output {
-        self.0.iter().map(|f| -f).collect()
+        self.ref_map(|f| -f)
     }
 }
 
@@ -102,7 +201,7 @@ where
     type Output = Self;
 
     fn neg(self) -> Self::Output {
-        self.0.iter().cloned().map(|f| -f).collect()
+        self.map(|f| -f)
     }
 }
 
@@ -114,7 +213,7 @@ where
 
     /// Adds this M to all Ms in the multi
     fn add(self, rhs: &M) -> Self::Output {
-        Multi(self.0.iter().map(|m| rhs.clone() + m).collect())
+        self.ref_map(|m| rhs.clone() + m)
     }
 }
 
@@ -126,7 +225,7 @@ where
 
     /// Adds this formula to all formulas in the multi formula
     fn add(self, rhs: &'a M) -> Self::Output {
-        self.0.iter().cloned().map(|m| m + rhs).collect()
+        self.map(|m| m + rhs)
     }
 }
 
@@ -138,7 +237,7 @@ where
 
     /// Adds this formula to all formulas in the multi formula
     fn add(self, rhs: M) -> Self::Output {
-        Multi(self.0.iter().map(|m| rhs.clone() + m).collect())
+        self.ref_map(|m| rhs.clone() + m)
     }
 }
 
@@ -150,7 +249,7 @@ where
 
     /// Adds this formula to all formulas in the multi formula
     fn add(self, rhs: M) -> Self::Output {
-        self.0.iter().cloned().map(|m| m + rhs.clone()).collect()
+        self.map(|m| m + rhs.clone())
     }
 }
 
@@ -160,7 +259,7 @@ where
 {
     /// Adds this formula to all formulas in the multi formula
     fn add_assign(&mut self, rhs: M) {
-        *self = Self(self.0.iter().cloned().map(|m| m + rhs.clone()).collect());
+        *self = self.ref_map(|m| rhs.clone() + m.clone());
     }
 }
 
@@ -170,7 +269,7 @@ where
 {
     /// Adds this formula to all formulas in the multi formula
     fn add_assign(&mut self, rhs: M) {
-        **self = Multi(self.0.iter().cloned().map(|m| m + rhs.clone()).collect());
+        **self = self.ref_map(|m| rhs.clone() + m.clone());
     }
 }
 
@@ -180,7 +279,7 @@ where
 {
     /// Adds this formula to all formulas in the multi formula
     fn add_assign(&mut self, rhs: &'a M) {
-        **self = Multi(self.0.iter().cloned().map(|m| m + rhs).collect());
+        **self = self.ref_map(|m| m.clone() + rhs);
     }
 }
 
@@ -193,7 +292,7 @@ where
 
     /// Subtracts this formula from all formulas in the multi formula
     fn sub(self, rhs: &M) -> Self::Output {
-        Multi(self.0.iter().map(|m| m - rhs.clone()).collect())
+        self.ref_map(|m| m - rhs.clone())
     }
 }
 
@@ -205,7 +304,7 @@ where
 
     /// Subtracts this formula from all formulas in the multi formula
     fn sub(self, rhs: &'a M) -> Self::Output {
-        self.0.iter().cloned().map(|m| m - rhs).collect()
+        self.map(|m| m - rhs)
     }
 }
 
@@ -218,7 +317,7 @@ where
 
     /// Subtracts this formula from all formulas in the multi formula
     fn sub(self, rhs: M) -> Self::Output {
-        self.0.iter().map(|m| m - rhs.clone()).collect()
+        self.ref_map(|m| m - rhs.clone())
     }
 }
 
@@ -230,58 +329,43 @@ where
 
     /// Subtracts this formula from all formulas in the multi formula
     fn sub(self, rhs: M) -> Self::Output {
-        self.0.iter().cloned().map(|m| m - rhs.clone()).collect()
+        self.map(|m| m - rhs.clone())
     }
 }
 
 impl<'a, M> Mul<&'a Multi<M>> for &'a Multi<M>
 where
-    M: Add<&'a M, Output = M> + Clone,
+    &'a M: Add<&'a M, Output = M> + Clone + 'a,
 {
     type Output = Multi<M>;
 
     /// Cartesian product between the two multi formulas
-    fn mul(self, rhs: &Multi<M>) -> Self::Output {
-        Multi(
-            self.0
-                .iter()
-                .cartesian_product(rhs.0.iter())
-                .map(|(a, b)| b.clone() + a)
-                .collect(),
-        )
+    fn mul(self, rhs: &'a Multi<M>) -> Self::Output {
+        self.ref_product(rhs, |a, b| a + b)
     }
 }
 
-impl<M> Mul<&Self> for Multi<M>
+impl<'other, M> Mul<&'other Self> for Multi<M>
 where
-    M: Add<M, Output = M> + Clone,
+    for<'i> &'i M: Add<&'i M, Output = M>,
 {
     type Output = Self;
 
     /// Cartesian product between the two multi formulas
-    fn mul(self, rhs: &Self) -> Self::Output {
-        self.0
-            .iter()
-            .cloned()
-            .cartesian_product(rhs.0.iter())
-            .map(|(a, b)| b.clone() + a)
-            .collect()
+    fn mul(self, rhs: &'other Self) -> Self::Output {
+        self.semi_ref_product(rhs, |a, b| a + b)
     }
 }
 
-impl<'a, M> Mul<Multi<M>> for &'a Multi<M>
+impl<M> Mul<Multi<M>> for &'_ Multi<M>
 where
-    M: Add<&'a M, Output = M> + Clone,
+    for<'i> &'i M: Add<&'i M, Output = M>,
 {
     type Output = Multi<M>;
 
     /// Cartesian product between the two multi formulas
     fn mul(self, rhs: Multi<M>) -> Self::Output {
-        self.0
-            .iter()
-            .cartesian_product(rhs.0.iter())
-            .map(|(a, b)| b.clone() + a)
-            .collect()
+        rhs.semi_ref_product(self, |a, b| a + b)
     }
 }
 
@@ -293,27 +377,16 @@ where
 
     /// Cartesian product between the two multi formulas
     fn mul(self, rhs: Self) -> Self::Output {
-        self.0
-            .iter()
-            .cloned()
-            .cartesian_product(rhs.0.iter())
-            .map(|(a, b)| b.clone() + a)
-            .collect()
+        self.product(rhs, |a, b| a + b)
     }
 }
 
 impl<'a, M> MulAssign<&'a Self> for Multi<M>
 where
-    M: Add<M, Output = M> + 'a + Clone,
+    M: Add<M, Output = M> + Clone,
 {
-    fn mul_assign(&mut self, rhs: &Self) {
-        self.0 = self
-            .0
-            .iter()
-            .cartesian_product(rhs.0.iter())
-            .map(|(a, b)| b.clone() + a.clone())
-            .collect();
-        self.0.shrink_to_fit();
+    fn mul_assign(&mut self, rhs: &'a Self) {
+        *self = self.clone().product(rhs.clone(), |a, b| a + b);
     }
 }
 
@@ -322,13 +395,7 @@ where
     M: Add<M, Output = M> + Clone,
 {
     fn mul_assign(&mut self, rhs: Self) {
-        self.0 = self
-            .0
-            .iter()
-            .cartesian_product(rhs.0.iter())
-            .map(|(a, b)| b.clone() + a.clone())
-            .collect();
-        self.0.shrink_to_fit();
+        *self = self.clone().product(rhs, |a, b| a + b);
     }
 }
 
@@ -345,31 +412,43 @@ where
 
 impl<M> From<M> for Multi<M> {
     fn from(value: M) -> Self {
-        Self(vec![value].into())
+        Self::Single(value)
     }
 }
 
 impl<M: Clone> From<&M> for Multi<M> {
     fn from(value: &M) -> Self {
-        Self(vec![value.clone()].into())
+        Self::Single(value.clone())
     }
 }
 
 impl<M> From<Vec<M>> for Multi<M> {
-    fn from(value: Vec<M>) -> Self {
-        Self(value.into())
+    fn from(mut value: Vec<M>) -> Self {
+        if value.len() == 1 {
+            Self::Single(value.pop().unwrap())
+        } else {
+            Self::Many(value.into())
+        }
     }
 }
 
 impl<M> From<ThinVec<M>> for Multi<M> {
-    fn from(value: ThinVec<M>) -> Self {
-        Self(value)
+    fn from(mut value: ThinVec<M>) -> Self {
+        if value.len() == 1 {
+            Self::Single(value.pop().unwrap())
+        } else {
+            Self::Many(value)
+        }
     }
 }
 
 impl<M: Clone> From<&[M]> for Multi<M> {
     fn from(value: &[M]) -> Self {
-        Self(value.into())
+        if value.len() == 1 {
+            Self::Single(value[0].clone())
+        } else {
+            Self::Many(value.into())
+        }
     }
 }
 
@@ -381,32 +460,29 @@ where
     /// Get all potential combination from a series of multi elements. If the series is empty it
     /// returns the default element.
     fn from(value: &'a [Self]) -> Self {
-        value.iter().fold(Self::default(), |acc, a: &Self| {
-            if a.len() == 1 {
-                acc.iter().cloned().map(|ac| ac + a.0[0].clone()).collect()
-            } else {
-                acc * a
-            }
-        })
+        value.iter().fold(Self::default(), |acc, a: &Self| acc * a)
     }
 }
 
 impl<M> FromIterator<M> for Multi<M> {
     fn from_iter<T: IntoIterator<Item = M>>(iter: T) -> Self {
-        Self(iter.into_iter().collect())
+        Self::from(iter.into_iter().collect::<ThinVec<M>>())
     }
 }
 
 impl<'a, M: Clone + 'a> FromIterator<&'a M> for Multi<M> {
     fn from_iter<T: IntoIterator<Item = &'a M>>(iter: T) -> Self {
-        let mut s: ThinVec<M> = iter.into_iter().cloned().collect();
-        s.shrink_to_fit();
-        Self(s)
+        let s: ThinVec<M> = iter.into_iter().cloned().collect();
+        Self::from(s)
     }
 }
 
 impl<M: crate::space::Space> crate::space::Space for Multi<M> {
     fn space(&self) -> crate::space::UsedSpace {
-        self.0.space()
+        (match self {
+            Self::Single(a) => crate::space::UsedSpace::stack(1) + a.space(),
+            Self::Many(a) => crate::space::UsedSpace::stack(1) + a.space(),
+        })
+        .set_total::<Self>()
     }
 }
