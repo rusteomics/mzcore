@@ -432,8 +432,8 @@ impl<T> SequenceElement<T> {
             peptidoform_ion_index,
         );
         (
-            formula * own.clone(),
-            specific.into_iter().map(|(k, v)| (k, v * own.clone())).collect(),
+            formula * &own,
+            specific.into_iter().map(|(k, v)| (k, v * &own)).collect(),
             seen,
         )
     }
