@@ -1,11 +1,13 @@
 //! All code to make [`Attribute`]s and [`Term`]s
 use std::{borrow::Cow, fmt::Display, str::FromStr};
 
+use mzcore::space::Space;
 use mzcv::{AccessionCode, Term, TermParserError, term};
 use mzdata::{
     Param,
     params::{ParamValue, ParamValueParseError, Unit, Value},
 };
+use thin_vec::ThinVec;
 
 /// A value for an attribute
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -111,6 +113,49 @@ impl From<Vec<Value>> for AttributeValue {
     fn from(value: Vec<Value>) -> Self {
         Self::List(value)
     }
+}
+
+impl Space for AttributeValue {
+    fn space(&self) -> mzcore::space::UsedSpace {
+        (mzcore::space::UsedSpace::stack(1)
+            + match self {
+                Self::Scalar(v) => value_space(v),
+                Self::List(l) => {
+                    let mut total = mzcore::space::UsedSpace::default();
+                    for e in l {
+                        total += value_space(e);
+                    }
+                    mzcore::space::UsedSpace {
+                        stack: 24,
+                        padding: 0,
+                        heap_used: total.stack + total.heap_used,
+                        heap_padding: total.padding + total.heap_padding,
+                        heap_unused: total.heap_unused
+                            + (l.capacity() - l.len()) * size_of::<Value>(),
+                    }
+                }
+                Self::Term(t) => t.space(),
+            })
+        .set_total::<Self>()
+    }
+}
+
+pub(super) fn value_space(v: &Value) -> mzcore::space::UsedSpace {
+    (mzcore::space::UsedSpace::stack(1)
+        + match v {
+            Value::Empty => mzcore::space::UsedSpace::default(),
+            Value::Boolean(b) => b.space(),
+            Value::Float(f) => f.space(),
+            Value::Int(i) => i.space(),
+            Value::String(s) => s.space(),
+            Value::Buffer(b) => b.space(),
+            Value::List(l) => mzcore::space::UsedSpace::stack(8).add_child(
+                l.as_ref().iter().fold(mzcore::space::UsedSpace::default(), |acc, v| {
+                    acc + value_space(v)
+                }),
+            ),
+        })
+    .set_total::<Value>()
 }
 
 /// An error when parsing an attribute
@@ -319,14 +364,20 @@ impl Display for Attribute {
 
 /// A collection of attributes. They are grouped by group ID, the first is no group ID, after that
 /// it is 0 based index.
-pub type Attributes = Vec<Vec<Attribute>>;
+pub type Attributes = ThinVec<ThinVec<Attribute>>;
 
 pub(crate) fn merge_attributes(a: &mut Attributes, b: &Attributes) {
     if a.is_empty() {
-        a.push(Vec::new());
+        a.push(ThinVec::new());
     }
     if !b.is_empty() {
         a[0].extend_from_slice(&b[0]);
         a.extend_from_slice(&b[1..]);
+    }
+}
+
+impl Space for Attribute {
+    fn space(&self) -> mzcore::space::UsedSpace {
+        (self.name.space() + self.value.space()).set_total::<Self>()
     }
 }

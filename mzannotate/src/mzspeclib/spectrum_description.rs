@@ -7,6 +7,7 @@ use mzdata::{
     params::{ParamDescribed, ParamValue, Unit, Value},
     spectrum::{IsolationWindowState, ScanPolarity, SpectrumDescription, SpectrumSummary},
 };
+use thin_vec::ThinVec;
 
 use crate::mzspeclib::{
     Attribute, AttributeValue, Attributes, MzSpecLibErrorKind, to_mzcv_curie, to_mzcv_cv,
@@ -20,7 +21,7 @@ pub fn get_attributes_from_spectrum_description(
     description: &SpectrumDescription,
     summary: Option<&SpectrumSummary>,
 ) -> Attributes {
-    let mut attributes = vec![Vec::new(); 1];
+    let mut attributes: ThinVec<ThinVec<Attribute>> = vec![ThinVec::new(); 1].into();
 
     if let Some(scan) = description.acquisition.scans.first() {
         if scan.start_time != 0.0 {
@@ -208,9 +209,37 @@ pub fn get_attributes_from_spectrum_description(
     {
         if let Some(term) = to_mzcv_term(param) {
             if let Some(curie) = param.unit.to_curie() {
-                attributes.push(vec![
+                attributes.push(
+                    vec![
+                        Attribute {
+                            name: term,
+                            value: param.value.clone().into(),
+                        },
+                        Attribute {
+                            name: term!(UO:0000000|unit),
+                            value: AttributeValue::Term(Term {
+                                accession: to_mzcv_curie(curie),
+                                name: Cow::Borrowed(param.unit.for_param().1),
+                            }),
+                        },
+                    ]
+                    .into(),
+                );
+            } else {
+                attributes[0].push(Attribute {
+                    name: term,
+                    value: param.value.clone().into(),
+                });
+            }
+        } else if let Some(curie) = param.unit.to_curie() {
+            attributes.push(
+                vec![
                     Attribute {
-                        name: term,
+                        name: term!(MS:1003275|other attribute name),
+                        value: AttributeValue::Scalar(Value::String(param.name.clone())),
+                    },
+                    Attribute {
+                        name: term!(MS:1003276|other attribute value ),
                         value: param.value.clone().into(),
                     },
                     Attribute {
@@ -220,42 +249,23 @@ pub fn get_attributes_from_spectrum_description(
                             name: Cow::Borrowed(param.unit.for_param().1),
                         }),
                     },
-                ]);
-            } else {
-                attributes[0].push(Attribute {
-                    name: term,
-                    value: param.value.clone().into(),
-                });
-            }
-        } else if let Some(curie) = param.unit.to_curie() {
-            attributes.push(vec![
-                Attribute {
-                    name: term!(MS:1003275|other attribute name),
-                    value: AttributeValue::Scalar(Value::String(param.name.clone())),
-                },
-                Attribute {
-                    name: term!(MS:1003276|other attribute value ),
-                    value: param.value.clone().into(),
-                },
-                Attribute {
-                    name: term!(UO:0000000|unit),
-                    value: AttributeValue::Term(Term {
-                        accession: to_mzcv_curie(curie),
-                        name: Cow::Borrowed(param.unit.for_param().1),
-                    }),
-                },
-            ]);
+                ]
+                .into(),
+            );
         } else {
-            attributes.push(vec![
-                Attribute {
-                    name: term!(MS:1003275|other attribute name),
-                    value: AttributeValue::Scalar(Value::String(param.name.clone())),
-                },
-                Attribute {
-                    name: term!(MS:1003276|other attribute value ),
-                    value: param.value.clone().into(),
-                },
-            ]);
+            attributes.push(
+                vec![
+                    Attribute {
+                        name: term!(MS:1003275|other attribute name),
+                        value: AttributeValue::Scalar(Value::String(param.name.clone())),
+                    },
+                    Attribute {
+                        name: term!(MS:1003276|other attribute value ),
+                        value: param.value.clone().into(),
+                    },
+                ]
+                .into(),
+            );
         }
     }
     attributes

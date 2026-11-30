@@ -75,6 +75,13 @@ impl Germlines {
     }
 }
 
+impl mzcore::space::Space for Germlines {
+    fn space(&self) -> mzcore::space::UsedSpace {
+        (self.species.space() + self.h.space() + self.k.space() + self.l.space() + self.i.space())
+            .set_total::<Self>()
+    }
+}
+
 #[cfg(feature = "rayon")]
 use rayon::prelude::*;
 #[cfg(feature = "rayon")]
@@ -311,6 +318,27 @@ impl<'a> IntoParallelIterator for &'a Chain {
     }
 }
 
+impl mzcore::space::Space for Chain {
+    fn space(&self) -> mzcore::space::UsedSpace {
+        (self.variable.space()
+            + self.joining.space()
+            + self.c.space()
+            + self.a.space()
+            + self.d.space()
+            + self.e.space()
+            + self.g.space()
+            + self.m.space()
+            + self.n.space()
+            + self.o.space()
+            + self.r.space()
+            + self.t.space()
+            + self.w.space()
+            + self.y.space()
+            + self.z.space())
+        .set_total::<Self>()
+    }
+}
+
 /// Intermediate representation for germline
 #[derive(Clone, Debug, Decode, Deserialize, Encode, Eq, PartialEq, Serialize)]
 pub struct Germline {
@@ -366,6 +394,12 @@ impl<'a> IntoParallelIterator for &'a Germline {
     }
 }
 
+impl mzcore::space::Space for Germline {
+    fn space(&self) -> mzcore::space::UsedSpace {
+        (self.species.space() + self.name.space() + self.alleles.space()).set_total::<Self>()
+    }
+}
+
 /// Intermediate representation for annotated sequence
 #[derive(Clone, Debug, Decode, Deserialize, Encode, Eq, PartialEq, Serialize)]
 pub struct AnnotatedSequence {
@@ -394,6 +428,13 @@ impl AnnotatedSequence {
     }
 }
 
+impl mzcore::space::Space for AnnotatedSequence {
+    fn space(&self) -> mzcore::space::UsedSpace {
+        (self.sequence.space() + self.regions.space() + self.annotations.space())
+            .set_total::<Self>()
+    }
+}
+
 /// A germline gene name, broken up in its constituent parts.
 #[derive(
     Clone, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize, Hash, Decode, Encode,
@@ -404,17 +445,17 @@ pub struct Gene {
     /// The kind of gene (V/J/C)
     pub kind: GeneType,
     /// If present the additional number _IGHV_ **(I)**
-    pub number: Option<usize>,
+    pub number: Option<u8>,
     /// The family indicators _IGHV_ **-1D**
-    pub family: Vec<(Option<usize>, String)>,
+    pub family: Vec<(Option<usize>, Box<str>)>,
 }
 
 impl Display for Gene {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        const fn to_roman(n: usize) -> &'static str {
+        const fn to_roman(n: u8) -> &'static str {
             [
                 "0", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X",
-            ][n]
+            ][n as usize]
         }
 
         write!(
@@ -472,7 +513,7 @@ impl Gene {
             }
             match tail.strip_prefix('*').map_or_else(
                 || Err(format!("Invalid allele spec: `{tail}`")),
-                |tail| tail.parse().map_err(|_| format!("Invalid allele spec: `{}`", tail)),
+                |tail| tail.parse().map_err(|_| format!("Invalid allele spec: `{tail}`")),
             ) {
                 Ok(allele) => return Ok((gene, allele)),
                 Err(err) => {
@@ -494,7 +535,7 @@ impl Gene {
     /// If not recognised as a name, returns a description of the error.
     fn from_imgt_name_internal(s: &str) -> Result<(Self, &str), String> {
         #[expect(clippy::missing_panics_doc)] // Cannot panic
-        fn parse_family_name(s: &str) -> (Option<(Option<usize>, String)>, &str) {
+        fn parse_family_name(s: &str) -> (Option<(Option<usize>, Box<str>)>, &str) {
             let num = s.chars().take_while(char::is_ascii_digit).collect::<String>();
             let tail = s
                 .chars()
@@ -510,10 +551,10 @@ impl Gene {
             } else {
                 Some(num.parse().unwrap())
             };
-            (Some((num, tail)), rest)
+            (Some((num, tail.into())), rest)
         }
 
-        fn from_roman(s: &str) -> Option<usize> {
+        fn from_roman(s: &str) -> Option<u8> {
             match s {
                 "Ⅰ" | "I" => Some(1),
                 "Ⅱ" | "II" => Some(2),
@@ -563,6 +604,13 @@ impl Gene {
         } else {
             Err("Gene name does not start with IG")?
         }
+    }
+}
+
+impl mzcore::space::Space for Gene {
+    fn space(&self) -> mzcore::space::UsedSpace {
+        (self.chain.space() + self.kind.space() + self.number.space() + self.family.space())
+            .set_total::<Self>()
     }
 }
 
@@ -620,6 +668,12 @@ impl Display for ChainType {
     }
 }
 
+impl mzcore::space::Space for ChainType {
+    fn space(&self) -> mzcore::space::UsedSpace {
+        mzcore::space::UsedSpace::stack(size_of::<Self>())
+    }
+}
+
 /// Any gene in a germline, eg variable, joining
 #[derive(
     Clone, Copy, Debug, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize, Decode, Encode,
@@ -631,6 +685,12 @@ pub enum GeneType {
     J,
     /// Constant, potentially with the type of constant given as well
     C(Option<Constant>),
+}
+
+impl mzcore::space::Space for GeneType {
+    fn space(&self) -> mzcore::space::UsedSpace {
+        mzcore::space::UsedSpace::stack(1)
+    }
 }
 
 /// Any type of constant gene

@@ -29,11 +29,11 @@ pub trait Space {
 #[doc(hidden)]
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize)]
 pub struct UsedSpace {
-    pub(crate) stack: usize,
-    pub(crate) padding: usize,
-    pub(crate) heap_used: usize,
-    pub(crate) heap_padding: usize,
-    pub(crate) heap_unused: usize,
+    pub stack: usize,
+    pub padding: usize,
+    pub heap_used: usize,
+    pub heap_padding: usize,
+    pub heap_unused: usize,
 }
 
 impl std::fmt::Display for UsedSpace {
@@ -88,7 +88,8 @@ impl UsedSpace {
         }
     }
 
-    pub(crate) const fn add_child(self, child: Self) -> Self {
+    #[must_use]
+    pub const fn add_child(self, child: Self) -> Self {
         Self {
             stack: self.stack,
             padding: self.padding,
@@ -275,6 +276,12 @@ impl<T: Space> Space for Option<T> {
     }
 }
 
+impl<T: Space> Space for Box<T> {
+    fn space(&self) -> UsedSpace {
+        UsedSpace::stack(size_of::<Self>()).add_child(self.as_ref().space())
+    }
+}
+
 impl<T: Space> Space for Arc<T> {
     fn space(&self) -> UsedSpace {
         // Count the inner size and divide by the total number of references to this arc to have a
@@ -296,7 +303,7 @@ impl Space for Box<str> {
     }
 }
 
-impl<T: Space> Space for Box<T> {
+impl<T: Space> Space for Box<[T]> {
     fn space(&self) -> UsedSpace {
         UsedSpace::stack(8).add_child(self.as_ref().space())
     }

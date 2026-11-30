@@ -1,6 +1,8 @@
 //! Library headers and the attribute sets they can contain
 use std::{collections::HashMap, fmt::Display};
 
+use thin_vec::ThinVec;
+
 use crate::mzspeclib::{Attribute, Attributes};
 
 /// The header for a spectral library
@@ -18,7 +20,7 @@ impl Default for LibraryHeader {
     fn default() -> Self {
         Self {
             format_version: "1.0".into(),
-            attributes: vec![Vec::new(); 1],
+            attributes: vec![ThinVec::new(); 1].into(),
             attribute_classes: HashMap::new(),
         }
     }

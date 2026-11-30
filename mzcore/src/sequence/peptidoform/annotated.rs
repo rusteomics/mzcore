@@ -153,7 +153,7 @@ pub enum Region {
     ConstantLight,
     SecratoryTail,
     MembraneTail(Option<usize>),
-    Other(String),
+    Other(Box<str>),
     /// When multiple regions are joined, or when the exact boundary is not known
     Joined(Vec<Self>),
     None,
@@ -182,7 +182,7 @@ pub enum Annotation {
     /// A potential N linked glycan position
     NGlycan,
     /// Any other annotation
-    Other(String),
+    Other(Box<str>),
 }
 
 impl crate::space::Space for Annotation {
@@ -221,23 +221,22 @@ impl From<&str> for Region {
             "H" => Self::Hinge(None),
             "M" => Self::MembraneTail(None),
             cdr if cdr.starts_with("CDR") => cdr[3..].parse::<usize>().map_or_else(
-                |_| Self::Other(cdr.to_string()),
+                |_| Self::Other(cdr.into()),
                 Self::ComplementarityDetermining,
             ),
             fr if fr.starts_with("FR") => fr[2..]
                 .parse::<usize>()
-                .map_or_else(|_| Self::Other(fr.to_string()), Self::Framework),
+                .map_or_else(|_| Self::Other(fr.into()), Self::Framework),
             ch if ch.starts_with("CH") => ch[2..]
                 .parse::<usize>()
-                .map_or_else(|_| Self::Other(ch.to_string()), Self::ConstantHeavy),
+                .map_or_else(|_| Self::Other(ch.into()), Self::ConstantHeavy),
             h if h.starts_with('H') => h[1..]
                 .parse::<usize>()
-                .map_or_else(|_| Self::Other(h.to_string()), |c| Self::Hinge(Some(c))),
-            m if m.starts_with('M') => m[1..].parse::<usize>().map_or_else(
-                |_| Self::Other(m.to_string()),
-                |c| Self::MembraneTail(Some(c)),
-            ),
-            o => Self::Other(o.to_string()),
+                .map_or_else(|_| Self::Other(h.into()), |c| Self::Hinge(Some(c))),
+            m if m.starts_with('M') => m[1..]
+                .parse::<usize>()
+                .map_or_else(|_| Self::Other(m.into()), |c| Self::MembraneTail(Some(c))),
+            o => Self::Other(o.into()),
         }
     }
 }
@@ -255,7 +254,7 @@ impl From<&str> for Annotation {
         match value {
             "C" | "Conserved" => Self::Conserved,
             "N" | "NGlycan" => Self::NGlycan,
-            o => Self::Other(o.to_string()),
+            o => Self::Other(o.into()),
         }
     }
 }

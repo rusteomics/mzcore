@@ -8,6 +8,7 @@ use mzdata::{
     },
 };
 use serde::{Deserialize, Serialize};
+use thin_vec::ThinVec;
 
 use crate::prelude::ToMzPAF;
 
@@ -21,9 +22,9 @@ pub struct AnnotatedPeak<Annotation> {
     /// The index of a peak
     pub index: mzdata::mzpeaks::IndexType,
     /// The annotations or interpretations
-    pub annotations: Vec<Annotation>,
+    pub annotations: ThinVec<Annotation>,
     /// The aggregations for this peak
-    pub aggregations: Vec<String>,
+    pub aggregations: ThinVec<String>,
 }
 
 impl<A> Default for AnnotatedPeak<A> {
@@ -32,8 +33,8 @@ impl<A> Default for AnnotatedPeak<A> {
             mz: MassOverCharge::default(),
             intensity: f32::default(),
             index: mzdata::mzpeaks::IndexType::default(),
-            annotations: Vec::new(),
-            aggregations: Vec::new(),
+            annotations: ThinVec::new(),
+            aggregations: ThinVec::new(),
         }
     }
 }
@@ -44,8 +45,8 @@ impl<Annotation> AnnotatedPeak<Annotation> {
         mz: MassOverCharge,
         intensity: f32,
         index: mzdata::mzpeaks::IndexType,
-        annotations: Vec<Annotation>,
-        aggregations: Vec<String>,
+        annotations: ThinVec<Annotation>,
+        aggregations: ThinVec<String>,
     ) -> Self {
         Self {
             mz,
@@ -100,7 +101,7 @@ impl<B> AnnotatedPeak<B> {
                 .annotations
                 .into_iter()
                 .map(B::try_from)
-                .collect::<Result<Vec<_>, _>>()?,
+                .collect::<Result<ThinVec<_>, _>>()?,
             aggregations: value.aggregations,
         })
     }

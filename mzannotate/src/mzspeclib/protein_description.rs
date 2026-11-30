@@ -5,6 +5,7 @@ use mzcore::{
 };
 use mzcv::{curie, term};
 use mzdata::params::{ParamValue, Value};
+use thin_vec::ThinVec;
 
 use crate::mzspeclib::{Attribute, AttributeValue, MzSpecLibErrorKind};
 
@@ -36,9 +37,9 @@ pub struct ProteinDescription {
     /// The number of enzymatic termini (0, 1, or 2) (MS:1003048)
     pub enzymatic_termini: Option<u8>,
     /// All set names for this protein (MS:1003212)
-    pub set_names: Vec<Box<str>>,
+    pub set_names: ThinVec<Box<str>>,
     /// Other attributes
-    pub attributes: Vec<Attribute>,
+    pub attributes: ThinVec<Attribute>,
 }
 
 impl ProteinDescription {
@@ -312,6 +313,26 @@ impl ProteinDescription {
     }
 }
 
+impl mzcore::space::Space for ProteinDescription {
+    fn space(&self) -> mzcore::space::UsedSpace {
+        (self.accession.space()
+            + self.name.space()
+            + self.database_name.space()
+            + self.database_version.space()
+            + self.cleavage_agent.space()
+            + self.description.space()
+            + self.flanking_sequences.space()
+            + self.species_accession.space()
+            + self.species_common_name.space()
+            + self.species_scientific_name.space()
+            + self.missed_cleavages.space()
+            + self.enzymatic_termini.space()
+            + self.set_names.space()
+            + self.attributes.space())
+        .set_total::<Self>()
+    }
+}
+
 /// A cleavage agent or protease
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub enum CleaveAgent {
@@ -322,4 +343,16 @@ pub enum CleaveAgent {
     Name(Box<str>),
     /// With a CV term
     Term(mzcv::Term),
+}
+
+impl mzcore::space::Space for CleaveAgent {
+    fn space(&self) -> mzcore::space::UsedSpace {
+        (mzcore::space::UsedSpace::stack(1)
+            + match self {
+                Self::Unknown => mzcore::space::UsedSpace::default(),
+                Self::Name(s) => s.space(),
+                Self::Term(t) => t.space(),
+            })
+        .set_total::<Self>()
+    }
 }

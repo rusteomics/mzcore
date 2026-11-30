@@ -17,12 +17,14 @@ use mzcore::{
     system::{MassOverCharge, isize::Charge},
 };
 use mzcv::{AccessionCode, curie, term};
+use mzdata::spectrum::SpectrumDescription;
 #[expect(unused_imports)]
 use mzdata::{
     mzpeaks::prelude::PeakCollectionMut,
     params::{ParamValue, Unit, Value},
     spectrum::{Precursor, ScanEvent, ScanWindow, SelectedIon},
 };
+use thin_vec::ThinVec;
 
 use crate::{
     fragment::Fragment,
@@ -285,7 +287,7 @@ impl<'ontologies, R: BufRead> MzSpecLibTextParser<'ontologies, R> {
             parser: &mut MzSpecLibTextParser<'_, R>,
         ) {
             if let Some((namespace, id, attributes)) = current_attribute_set {
-                let mut attribute_vec = vec![Vec::new(); 1];
+                let mut attribute_vec: ThinVec<ThinVec<Attribute>> = vec![ThinVec::new(); 1].into();
                 attribute_vec[0].extend(
                     attributes.get(&None).iter().flat_map(|a| a.iter()).map(|(a, _)| a.clone()),
                 );
@@ -457,7 +459,7 @@ impl<'ontologies, R: BufRead> MzSpecLibTextParser<'ontologies, R> {
                         let index = group_id.map_or(0, |i| i as usize + 1);
                         if self.header.attributes.len() <= index {
                             self.header.attributes.extend(std::iter::repeat_n(
-                                Vec::new(),
+                                ThinVec::new(),
                                 index - self.header.attributes.len() + 1,
                             ));
                         }
@@ -791,7 +793,7 @@ impl<'ontologies, R: BufRead> MzSpecLibTextParser<'ontologies, R> {
             self.parse_open_declaration(&buf, "<Interpretation=", ParserState::Interpretation)?;
         let mut interp = Interpretation {
             id,
-            attributes: vec![Vec::new(); 1],
+            attributes: vec![ThinVec::new(); 1].into(),
             ..Default::default()
         };
         loop {
@@ -827,7 +829,7 @@ impl<'ontologies, R: BufRead> MzSpecLibTextParser<'ontologies, R> {
                         let index = group_id.map_or(0, |i| i as usize + 1);
                         if interp.attributes.len() <= index {
                             interp.attributes.extend(std::iter::repeat_n(
-                                Vec::new(),
+                                ThinVec::new(),
                                 index - interp.attributes.len() + 1,
                             ));
                         }
@@ -953,8 +955,8 @@ impl<'ontologies, R: BufRead> MzSpecLibTextParser<'ontologies, R> {
             MassOverCharge::new::<mzcore::system::thomson>(mz),
             intensity,
             0,
-            Vec::new(),
-            Vec::new(),
+            ThinVec::new(),
+            ThinVec::new(),
         );
 
         match it.next() {
@@ -992,7 +994,7 @@ impl<'ontologies, R: BufRead> MzSpecLibTextParser<'ontologies, R> {
                             }))
                         }
                     })?;
-                    peak.annotations = annots;
+                    peak.annotations = annots.into();
                 }
             }
             None => return Ok(peak),
@@ -1037,8 +1039,11 @@ impl<'ontologies, R: BufRead> MzSpecLibTextParser<'ontologies, R> {
         }
         let key = self.parse_open_declaration(&buf, "<Spectrum=", ParserState::Spectrum)?;
         let mut spec = AnnotatedSpectrum {
-            key,
-            attributes: vec![Vec::new(); 1],
+            attributes: vec![ThinVec::new(); 1].into(),
+            description: SpectrumDescription {
+                index: (key - 1) as usize,
+                ..Default::default()
+            },
             ..Default::default()
         };
 
@@ -1499,6 +1504,7 @@ impl<R: BufRead + Seek> MzSpecLibTextParser<'_, R> {
 #[cfg(test)]
 mod test {
     use super::*;
+    use crate::mzspeclib::MzSpecLibEncode;
 
     #[test]
     fn test_indexed_reader() {
@@ -1516,19 +1522,19 @@ mod test {
         assert_eq!(this.len(), 7);
 
         let spec = this.get_spectrum_by_index(3).unwrap().unwrap();
-        assert_eq!(spec.key, 4);
+        assert_eq!(spec.key(), 4);
 
         let spec = this.get_spectrum_by_scan_number(5538).unwrap().unwrap();
-        assert_eq!(spec.key, 1);
+        assert_eq!(spec.key(), 1);
 
         let spec = this
             .get_spectrum_by_name("AAAALGSHGSCSSEVEK/2_1(10,C,CAM)_50eV")
             .unwrap()
             .unwrap();
-        assert_eq!(spec.key, 6);
+        assert_eq!(spec.key(), 6);
 
         let spec = this.get_spectrum_by_index(6).unwrap().unwrap();
-        assert_eq!(spec.key, 7);
+        assert_eq!(spec.key(), 7);
     }
 
     #[test]

@@ -10,8 +10,8 @@ pub trait FancyDisplay: Display {
 
 impl FancyDisplay for Gene {
     fn to_fancy_string(&self) -> String {
-        const fn to_roman(n: usize) -> &'static str {
-            ["0", "Ⅰ", "Ⅱ", "Ⅲ", "Ⅳ", "Ⅴ", "Ⅵ", "Ⅶ", "Ⅷ", "Ⅸ", "Ⅹ"][n]
+        const fn to_roman(n: u8) -> &'static str {
+            ["0", "Ⅰ", "Ⅱ", "Ⅲ", "Ⅳ", "Ⅴ", "Ⅵ", "Ⅶ", "Ⅷ", "Ⅸ", "Ⅹ"][n as usize]
         }
         let mut f = String::new();
 

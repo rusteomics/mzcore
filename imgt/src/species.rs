@@ -16,6 +16,12 @@ impl Display for NotASpecies {
 
 impl Error for NotASpecies {}
 
+impl mzcore::space::Space for Species {
+    fn space(&self) -> mzcore::space::UsedSpace {
+        mzcore::space::UsedSpace::stack(size_of::<Self>())
+    }
+}
+
 macro_rules! species {
     ($($identifier:ident, $common:expr, $imgt:expr, $scientific:expr, $cv:ident:$curie:literal)*) => {
         /// All species available in the IMGT dataset. Look at the main documentation to see which actually have data provided.

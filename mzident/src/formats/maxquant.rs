@@ -161,8 +161,8 @@ format_family!(
                         mz: MassOverCharge::new::<mzcore::system::thomson>(mz_num),
                         intensity: intensity_num,
                         index: index as u32,
-                        annotations: vec![annotation_parsed],
-                        aggregations: Vec::new()});
+                        annotations: vec![annotation_parsed].into(),
+                        aggregations: ThinVec::new()});
                     match_offset += annotation.len() + 1;
                     intensity_offset += intensity.len() + 1;
                     mz_offset += mz.len() + 1;
@@ -575,9 +575,11 @@ impl PSMMetaData for MaxQuantPSM {
             use mzannotate::mzspeclib::Analyte;
 
             Cow::Owned(mzannotate::spectrum::AnnotatedSpectrum::new(
-                0,
-                mzannotate::mzdata::spectrum::SpectrumDescription::default(),
-                vec![Vec::new(); 1],
+                mzannotate::mzdata::spectrum::SpectrumDescription {
+                    index: 0,
+                    ..Default::default()
+                },
+                vec![ThinVec::new(); 1].into(),
                 self.peptide
                     .as_ref()
                     .map(|pep| {
@@ -586,12 +588,13 @@ impl PSMMetaData for MaxQuantPSM {
                             target: mzannotate::mzspeclib::AnalyteTarget::PeptidoformIon(
                                 pep.clone().into(),
                             ),
-                            proteins: Vec::new(),
-                            params: Vec::new(),
+                            proteins: ThinVec::new(),
+                            params: ThinVec::new(),
                         }]
                     })
-                    .unwrap_or_default(),
-                Vec::new(),
+                    .unwrap_or_default()
+                    .into(),
+                ThinVec::new(),
                 Vec::from(s.clone()).into(),
             ))
         })

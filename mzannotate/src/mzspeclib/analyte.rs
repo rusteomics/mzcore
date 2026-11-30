@@ -4,10 +4,12 @@ use itertools::Itertools;
 use mzcore::{
     chemistry::{AmbiguousMolecule, MassOutputMode, MassOutputType, Molecule},
     prelude::{IsAminoAcid, MolecularCharge, MolecularFormula, PeptidoformIon},
+    space::Space,
     system::isize::Charge,
 };
 use mzcv::term;
 use mzdata::{Param, params::Value};
+use thin_vec::ThinVec;
 
 use crate::mzspeclib::{Attribute, AttributeValue, Attributes, ProteinDescription};
 
@@ -19,9 +21,9 @@ pub struct Analyte {
     /// The target itself
     pub target: AnalyteTarget,
     /// The matched protein(s)
-    pub proteins: Vec<ProteinDescription>,
+    pub proteins: ThinVec<ProteinDescription>,
     /// Other parameters
-    pub params: Vec<Param>,
+    pub params: ThinVec<Param>,
 }
 
 impl Default for Analyte {
@@ -29,8 +31,8 @@ impl Default for Analyte {
         Self {
             id: NonZeroU32::new(1).unwrap(),
             target: AnalyteTarget::default(),
-            proteins: Vec::new(),
-            params: Vec::new(),
+            proteins: ThinVec::new(),
+            params: ThinVec::new(),
         }
     }
 }
@@ -41,8 +43,8 @@ impl Analyte {
         Self {
             id,
             target,
-            proteins: Vec::new(),
-            params: Vec::new(),
+            proteins: ThinVec::new(),
+            params: ThinVec::new(),
         }
     }
 
@@ -51,10 +53,37 @@ impl Analyte {
         let mut result = self.target.terms();
         for protein in &self.proteins {
             let res = protein.attributes();
-            result.push(res);
+            result.push(res.into());
         }
         result
     }
+}
+
+impl Space for Analyte {
+    fn space(&self) -> mzcore::space::UsedSpace {
+        (self.id.space() + self.target.space() + self.proteins.space() + {
+            let mut total = mzcore::space::UsedSpace::default();
+            for e in &self.params {
+                total += param_space(e);
+            }
+            mzcore::space::UsedSpace {
+                stack: 24,
+                padding: 0,
+                heap_used: total.stack + total.heap_used,
+                heap_padding: total.padding + total.heap_padding,
+                heap_unused: total.heap_unused
+                    + (self.params.capacity() - self.params.len()) * size_of::<Value>(),
+            }
+        })
+        .set_total::<Self>()
+    }
+}
+
+pub(crate) fn param_space(p: &Param) -> mzcore::space::UsedSpace {
+    p.accession.space()
+        + p.name.space()
+        + mzcore::space::UsedSpace::stack(2) // CV + Unit
+        + super::value_space(&p.value)
 }
 
 /// The analyte itself
@@ -111,7 +140,7 @@ impl AnalyteTarget {
 
     /// Used to write out the analyte target for mzSpecLib files
     pub fn terms(&self) -> Attributes {
-        let mut attributes = vec![Vec::new(); 1];
+        let mut attributes: ThinVec<ThinVec<Attribute>> = vec![ThinVec::new(); 1].into();
 
         if let Some(charge) = match self {
             Self::Unknown(c) => *c,
@@ -202,5 +231,17 @@ impl AnalyteTarget {
         }
 
         attributes
+    }
+}
+
+impl Space for AnalyteTarget {
+    fn space(&self) -> mzcore::space::UsedSpace {
+        (mzcore::space::UsedSpace::stack(1)
+            + match self {
+                Self::Unknown(c) => c.space(),
+                Self::MolecularFormula(f) => f.space(),
+                Self::PeptidoformIon(p) => p.space(),
+            })
+        .set_total::<Self>()
     }
 }
