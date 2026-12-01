@@ -123,7 +123,7 @@ impl<T> SequenceElement<T> {
     pub(crate) fn display(
         &self,
         f: &mut impl Write,
-        placed_ambiguous: &mut Vec<usize>,
+        placed_ambiguous: &mut Vec<u16>,
         preferred_ambiguous_location: &[Option<SequencePosition>],
         index: usize,
         last_ambiguous: Option<NonZeroU32>,
@@ -140,8 +140,9 @@ impl<T> SequenceElement<T> {
             let mut display_ambiguous = false;
             if let Modification::Ambiguous { id, .. } = m
                 && !placed_ambiguous.contains(id)
-                && preferred_ambiguous_location[*id]
-                    .is_none_or(|p| matches!(p, SequencePosition::Index(i, _) if index == i))
+                && preferred_ambiguous_location[*id as usize].is_none_or(
+                    |p| matches!(p, SequencePosition::Index(i, _) if index == i as usize),
+                )
             {
                 display_ambiguous = true;
                 placed_ambiguous.push(*id);
@@ -306,7 +307,7 @@ impl<T> SequenceElement<T> {
         HashSet<CrossLinkName>,
     ) {
         self.formulas_generic::<Mode>(
-            &mut |id| (!placed[id]).then(|| placed[id] = true).is_some(),
+            &mut |id| (!placed[id as usize]).then(|| placed[id as usize] = true).is_some(),
             all_peptidoforms,
             visited_peptidoforms,
             applied_cross_links,
@@ -353,7 +354,7 @@ impl<T> SequenceElement<T> {
     #[expect(clippy::too_many_arguments)]
     pub(crate) fn formulas_generic<Mode: MassOutputMode>(
         &self,
-        place_ambiguous: &mut impl FnMut(usize) -> bool,
+        place_ambiguous: &mut impl FnMut(u16) -> bool,
         all_peptidoforms: &[Peptidoform<Linked>],
         visited_peptidoforms: &[usize],
         applied_cross_links: &mut Vec<CrossLinkName>,

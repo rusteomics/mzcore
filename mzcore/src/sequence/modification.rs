@@ -58,15 +58,15 @@ pub enum Modification {
         name: CrossLinkName,
         /// To determine if the cross-link is placed symmetrically or if asymmetrically if this is
         /// the left or right side
-        side: CrossLinkSide,
+        side: Box<CrossLinkSide>,
     },
     /// An ambiguous modification, that can be placed at multiple locations
     Ambiguous {
         /// The name of the group
-        group: String,
+        group: Box<str>,
         /// The id to compare be able to find the other locations where this modifications can be
         /// placed
-        id: usize,
+        id: u16,
         /// The modification itself
         modification: SimpleModification,
         /// If present the localisation score, meaning the chance/ratio for this modification to

@@ -372,7 +372,7 @@ fn main() {
                                         .map(|(i, _)| {
                                             if annotated.peaks.iter().any(|p| {
                                                 p.annotations.iter().any(|a: &Fragment<OutputMonoIsotopic>| {
-                                                    matches!(a.ion, FragmentType::w(s, _, 0, _, _) | FragmentType::d(s, _, 0, _, _) if matches!(s.sequence_index, SequencePosition::Index(si, _) if si == i))
+                                                    matches!(a.ion, FragmentType::w(s, _, 0, _, _) | FragmentType::d(s, _, 0, _, _) if matches!(s.sequence_index, SequencePosition::Index(si, _) if si as usize == i))
                                                 })
                                             }) {
                                                 '1'

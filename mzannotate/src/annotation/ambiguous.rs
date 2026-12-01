@@ -77,6 +77,7 @@ impl<Mode: MassOutputMode> AnnotatedSpectrum<Mode> {
                 peptidoform_ion.peptidoforms().iter().enumerate()
             {
                 for (sequence_index, aa) in peptidoform.sequence().iter().enumerate() {
+                    let sequence_index = sequence_index as u16;
                     match aa.aminoacid.aminoacid() {
                         AminoAcid::AmbiguousLeucine => {
                             let isoleucine = statistics(&AmbiguousLabel::AminoAcid {
@@ -186,7 +187,7 @@ impl<Mode: MassOutputMode> AnnotatedSpectrum<Mode> {
                 for (id, locations) in peptidoform.get_ambiguous_modifications().iter().enumerate()
                 {
                     result.modifications.push(AmbiguousModification {
-                        id,
+                        id: id as u16,
                         peptidoform_index,
                         peptidoform_ion_index,
                         options: locations
@@ -194,7 +195,7 @@ impl<Mode: MassOutputMode> AnnotatedSpectrum<Mode> {
                             .copied()
                             .map(|sequence_index| {
                                 let stats = statistics(&AmbiguousLabel::Modification {
-                                    id,
+                                    id: id as u16,
                                     sequence_index,
                                     peptidoform_index,
                                     peptidoform_ion_index,
@@ -231,7 +232,7 @@ impl mzcore::space::Space for AmbiguousStatistics {
 #[derive(Clone, Copy, Debug)]
 pub struct AmbiguousAminoAcid {
     /// What location in the sequence are we talking about
-    pub sequence_index: usize,
+    pub sequence_index: u16,
     /// Peptidoform index
     pub peptidoform_index: usize,
     /// Peptidoform ion index
@@ -258,7 +259,7 @@ impl mzcore::space::Space for AmbiguousAminoAcid {
 #[derive(Clone, Copy, Debug)]
 pub struct AmbiguousAsparticAcid {
     /// What location in the sequence are we talking about
-    pub sequence_index: usize,
+    pub sequence_index: u16,
     /// Peptidoform index
     pub peptidoform_index: usize,
     /// Peptidoform ion index
@@ -377,7 +378,7 @@ impl AmbiguousAsparticAcid {
 #[derive(Clone, Debug)]
 pub struct AmbiguousModification {
     /// Which ambiguous modification
-    pub id: usize,
+    pub id: u16,
     /// Peptidoform index
     pub peptidoform_index: usize,
     /// Peptidoform ion index

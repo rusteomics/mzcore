@@ -985,7 +985,7 @@ impl SequencePosition {
 
     /// Create a position based on index (0-based indexing)
     #[staticmethod]
-    const fn index(index: usize, sequence_length: usize) -> Self {
+    const fn index(index: u16, sequence_length: u16) -> Self {
         Self(mzcore::sequence::SequencePosition::Index(
             index,
             sequence_length,
@@ -1006,7 +1006,7 @@ impl SequencePosition {
 
     /// Get the index of this position, if it is a terminal position this returns None.
     #[getter]
-    const fn get_index(&self) -> Option<usize> {
+    const fn get_index(&self) -> Option<u16> {
         match self.0 {
             mzcore::sequence::SequencePosition::Index(i, _) => Some(i),
             _ => None,

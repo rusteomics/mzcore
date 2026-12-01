@@ -81,7 +81,7 @@ format_family!(
                     if list.len() == 1 && parsed.peptidoform.sequence().get(index - 1).is_none_or(|v| v.aminoacid.aminoacid() != list[0]) {
                         return Err(BoxedError::new(BasicKind::Error, "Invalid pUniFind line", format!("The modification location does not correspond with the listed aminoacid, for modification '{m}'"), source.full_context().to_owned()))
                     }
-                    parsed.peptidoform.add_simple_modification(SequencePosition::Index(index-1, parsed.peptidoform.len()), m.clone());
+                    parsed.peptidoform.add_simple_modification(SequencePosition::Index((index-1) as u16, parsed.peptidoform.len() as u16), m.clone());
                 },
                 _ => unreachable!()
             }

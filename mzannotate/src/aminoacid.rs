@@ -38,8 +38,8 @@ pub(crate) fn fragments<Mode: MassOutputMode>(
     allow_terminal: (bool, bool),
 ) -> Vec<Fragment<Mode>> {
     let mut base_fragments = Vec::with_capacity(ions.size_upper_bound());
-    let n_pos = PeptidePosition::n(sequence_index, sequence_length);
-    let c_pos = PeptidePosition::c(sequence_index, sequence_length);
+    let n_pos = PeptidePosition::n(sequence_index, sequence_length as u16);
+    let c_pos = PeptidePosition::c(sequence_index, sequence_length as u16);
 
     if allow_terminal.0 {
         if let Some(settings) = &ions.a {

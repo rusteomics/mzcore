@@ -203,7 +203,7 @@ impl<T: Space> Space for ThinVec<T> {
         UsedSpace {
             stack: 8,
             padding: 0,
-            heap_used: total.stack + total.heap_used,
+            heap_used: total.stack + total.heap_used + 16,
             heap_padding: total.padding + total.heap_padding,
             heap_unused: total.heap_unused + (self.capacity() - self.len()) * size_of::<T>(),
         }

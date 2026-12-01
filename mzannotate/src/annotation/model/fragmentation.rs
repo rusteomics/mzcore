@@ -393,21 +393,21 @@ impl FragmentationModel {
 )]
 pub enum Location {
     /// Skip the given number from the N terminal side
-    SkipN(usize),
+    SkipN(u16),
     /// Skip the given number of aminoacids from the N terminal and C terminal side respectively,
     /// only using the positions between these two
-    SkipNC(usize, usize),
+    SkipNC(u16, u16),
     /// Skip a certain number and then take a certain number of aminoacids
     TakeN {
         /// Skip this number of aminoacids
-        skip: usize,
+        skip: u16,
         /// Take this number of aminoacids
-        take: usize,
+        take: u16,
     },
     /// Skip a given number from the C terminal side
-    SkipC(usize),
+    SkipC(u16),
     /// Take a given number of aminoacids from the C terminal side
-    TakeC(usize),
+    TakeC(u16),
     /// All positions (including 0 and len-1)
     All,
     /// Do not allow it anywhere
@@ -470,12 +470,12 @@ impl SatelliteLocation {
             (None, None) => return Vec::new(),
         };
         let range = if c_terminal {
-            sequence_index
+            sequence_index as usize
                 ..sequence_index
-                    .saturating_add(max_distance as usize)
-                    .min(peptidoform.len() - 1)
+                    .saturating_add(max_distance as u16)
+                    .min((peptidoform.len() - 1) as u16) as usize
         } else {
-            sequence_index.saturating_sub(max_distance as usize)..sequence_index
+            sequence_index.saturating_sub(max_distance as u16) as usize..sequence_index as usize
         };
         for (index, seq) in peptidoform[range].iter().enumerate() {
             if let Ok(distance) = u8::try_from(if c_terminal {

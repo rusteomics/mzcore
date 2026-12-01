@@ -556,7 +556,9 @@ impl<Complexity> Peptidoform<Complexity> {
             SequencePosition::NTerm => self.add_simple_n_term(modification),
             SequencePosition::CTerm => self.add_simple_c_term(modification),
             SequencePosition::Index(index, _) => {
-                self.sequence[index].modifications.push(Modification::Simple(modification));
+                self.sequence[index as usize]
+                    .modifications
+                    .push(Modification::Simple(modification));
             }
         }
     }
@@ -734,7 +736,7 @@ impl<Complexity> Peptidoform<Complexity> {
     {
         let start = range.start_index();
         std::iter::once((
-            PeptidePosition::n(SequencePosition::NTerm, self.len()),
+            PeptidePosition::n(SequencePosition::NTerm, self.len() as u16),
             Cow::Owned(SequenceElement::new_with_modifications(
                 self[SequencePosition::NTerm].aminoacid,
                 self.n_term.clone(),
@@ -749,8 +751,8 @@ impl<Complexity> Peptidoform<Complexity> {
                 .map(move |(index, seq)| {
                     (
                         PeptidePosition::n(
-                            SequencePosition::Index(index + start, self.len()),
-                            self.len(),
+                            SequencePosition::Index((index + start) as u16, self.len() as u16),
+                            self.len() as u16,
                         ),
                         Cow::Borrowed(seq),
                     )
@@ -758,7 +760,7 @@ impl<Complexity> Peptidoform<Complexity> {
         )
         .chain(
             std::iter::once((
-                PeptidePosition::n(SequencePosition::CTerm, self.len()),
+                PeptidePosition::n(SequencePosition::CTerm, self.len() as u16),
                 Cow::Owned(SequenceElement::new_with_modifications(
                     self[SequencePosition::CTerm].aminoacid,
                     self.c_term.clone(),
@@ -810,7 +812,7 @@ impl<Complexity> Peptidoform<Complexity> {
                         visited_peptides,
                         applied_cross_links,
                         allow_ms_cleavable,
-                        SequencePosition::Index(index, self.len()),
+                        SequencePosition::Index(index as u16, self.len() as u16),
                         peptidoform_index,
                         peptidoform_ion_index,
                         glycan_model,
@@ -833,6 +835,7 @@ impl<Complexity> Peptidoform<Complexity> {
         let previous_combinations = self.modifications_of_unknown_position.iter().enumerate().fold(
             vec![Vec::new()],
             |previous_combinations, (id, entry)| {
+                let id = id as u16;
                 // Go over all possible locations for this ambiguous mod and add these to all
                 // previous options
                 let in_range_positions = entry
@@ -888,7 +891,7 @@ impl<Complexity> Peptidoform<Complexity> {
                         match pos {
                             SequencePosition::NTerm => self.n_term.as_slice(),
                             SequencePosition::Index(i, _) => {
-                                self.sequence[*i].modifications.as_slice()
+                                self.sequence[*i as usize].modifications.as_slice()
                             }
                             SequencePosition::CTerm => self.c_term.as_slice(),
                         }
@@ -1034,7 +1037,7 @@ impl<Complexity> Peptidoform<Complexity> {
                     visited_peptides,
                     applied_cross_links,
                     allow_ms_cleavable,
-                    SequencePosition::Index(index, self.len()),
+                    SequencePosition::Index(index as u16, self.len() as u16),
                     peptidoform_index,
                     peptidoform_ion_index,
                     &FullGlycan {},
@@ -1100,7 +1103,7 @@ impl<Complexity> Peptidoform<Complexity> {
                 &new_visited_peptides,
                 applied_cross_links,
                 allow_ms_cleavable,
-                SequencePosition::Index(index, self.len()),
+                SequencePosition::Index(index as u16, self.len() as u16),
                 peptidoform_index,
                 peptidoform_ion_index,
                 glycan_model,
@@ -1163,6 +1166,7 @@ impl<Complexity> Peptidoform<Complexity> {
         let mut preferred_ambiguous_position =
             vec![None; self.modifications_of_unknown_position.len()];
         for (id, ambiguous) in self.modifications_of_unknown_position.iter().enumerate() {
+            let id = id as u16;
             if let Some(preferred) = ambiguous
                 .positions
                 .iter()
@@ -1176,7 +1180,7 @@ impl<Complexity> Peptidoform<Complexity> {
                             }
                         }),
                         SequencePosition::Index(i, _) => {
-                            self.sequence[*i].modifications.iter().find(|m| {
+                            self.sequence[*i as usize].modifications.iter().find(|m| {
                                 if let Modification::Ambiguous { id: mid, .. } = m {
                                     *mid == id
                                 } else {
@@ -1204,7 +1208,7 @@ impl<Complexity> Peptidoform<Complexity> {
                 })
                 .or_else(|| (ambiguous.positions.len() == 1).then_some(ambiguous.positions[0]))
             {
-                preferred_ambiguous_position[id] = Some(preferred);
+                preferred_ambiguous_position[id as usize] = Some(preferred);
             } else {
                 let m = match ambiguous.positions.first() {
                     Some(SequencePosition::NTerm) => self.n_term.iter().find(|m| {
@@ -1215,7 +1219,7 @@ impl<Complexity> Peptidoform<Complexity> {
                         }
                     }),
                     Some(SequencePosition::Index(i, _)) => {
-                        self.sequence[*i].modifications.iter().find(|m| {
+                        self.sequence[*i as usize].modifications.iter().find(|m| {
                             if let Modification::Ambiguous { id: mid, .. } = m {
                                 *mid == id
                             } else {
@@ -1265,7 +1269,8 @@ impl<Complexity> Peptidoform<Complexity> {
 
             if let Modification::Ambiguous { id, .. } = m
                 && !placed_ambiguous.contains(id)
-                && preferred_ambiguous_position[*id].is_none_or(|p| p == SequencePosition::NTerm)
+                && preferred_ambiguous_position[*id as usize]
+                    .is_none_or(|p| p == SequencePosition::NTerm)
             {
                 display_ambiguous = true;
                 placed_ambiguous.push(*id);
@@ -1290,7 +1295,9 @@ impl<Complexity> Peptidoform<Complexity> {
                 specification_compliant,
             )?;
             for (n, l) in &labile_locations {
-                if l.iter().any(|l| matches!(l, SequencePosition::Index(i, _) if *i == index)) {
+                if l.iter()
+                    .any(|l| matches!(l, SequencePosition::Index(i, _) if *i as usize == index))
+                {
                     write!(f, "[#{n}]")?;
                 }
             }
@@ -1313,7 +1320,8 @@ impl<Complexity> Peptidoform<Complexity> {
             let mut display_ambiguous = false;
             if let Modification::Ambiguous { id, .. } = m
                 && !placed_ambiguous.contains(id)
-                && preferred_ambiguous_position[*id].is_none_or(|p| p == SequencePosition::CTerm)
+                && preferred_ambiguous_position[*id as usize]
+                    .is_none_or(|p| p == SequencePosition::CTerm)
             {
                 display_ambiguous = true;
                 placed_ambiguous.push(*id);
@@ -1373,7 +1381,7 @@ impl Peptidoform<Linked> {
             SequencePosition::NTerm => self.n_term.push(modification),
             SequencePosition::CTerm => self.c_term.push(modification),
             SequencePosition::Index(index, _) => {
-                self.sequence[index].modifications.push(modification);
+                self.sequence[index as usize].modifications.push(modification);
             }
         }
     }
@@ -1489,7 +1497,7 @@ impl<Complexity: AtMax<Linear>> AmbiguousMolecule for Peptidoform<Complexity> {
                     &[],
                     &mut Vec::new(),
                     false,
-                    SequencePosition::Index(index, self.len()),
+                    SequencePosition::Index(index as u16, self.len() as u16),
                     peptidoform_index,
                     peptidoform_ion_index,
                     &FullGlycan {},
@@ -1645,8 +1653,8 @@ impl<Complexity: AtLeast<SimpleLinear>> Peptidoform<Complexity> {
                         self.n_term.push(modification.into());
                     }
                     SequencePosition::Index(pos, _) => {
-                        self.sequence[pos].modifications.push(modification.into());
-                        self.sequence[pos].modifications.sort_unstable();
+                        self.sequence[pos as usize].modifications.push(modification.into());
+                        self.sequence[pos as usize].modifications.sort_unstable();
                     }
                     SequencePosition::CTerm => {
                         self.c_term.push(modification.into());
@@ -1655,7 +1663,7 @@ impl<Complexity: AtLeast<SimpleLinear>> Peptidoform<Complexity> {
                 true
             }
             _ => {
-                let id = self.modifications_of_unknown_position.len();
+                let id = self.modifications_of_unknown_position.len() as u16;
                 let group = group.unwrap_or_else(|| format!("u{id}"));
                 let mut placed = false;
                 self.modifications_of_unknown_position.push(AmbiguousEntry {
@@ -1665,7 +1673,7 @@ impl<Complexity: AtLeast<SimpleLinear>> Peptidoform<Complexity> {
                             SequencePosition::NTerm => {
                                 self.n_term.push(Modification::Ambiguous {
                                     id,
-                                    group: group.clone(),
+                                    group: group.clone().into(),
                                     modification: modification.clone(),
                                     localisation_score: *score,
                                     preferred: preferred_position.is_some_and(|p| p == *spos),
@@ -1674,21 +1682,23 @@ impl<Complexity: AtLeast<SimpleLinear>> Peptidoform<Complexity> {
                                 *spos
                             }
                             SequencePosition::Index(pos, _) => {
-                                self.sequence[*pos].modifications.push(Modification::Ambiguous {
-                                    id,
-                                    group: group.clone(),
-                                    modification: modification.clone(),
-                                    localisation_score: *score,
-                                    preferred: preferred_position.is_some_and(|p| p == *spos),
-                                });
-                                self.sequence[*pos].modifications.sort_unstable();
+                                self.sequence[*pos as usize].modifications.push(
+                                    Modification::Ambiguous {
+                                        id,
+                                        group: group.clone().into(),
+                                        modification: modification.clone(),
+                                        localisation_score: *score,
+                                        preferred: preferred_position.is_some_and(|p| p == *spos),
+                                    },
+                                );
+                                self.sequence[*pos as usize].modifications.sort_unstable();
                                 placed = true;
                                 *spos
                             }
                             SequencePosition::CTerm => {
                                 self.c_term.push(Modification::Ambiguous {
                                     id,
-                                    group: group.clone(),
+                                    group: group.clone().into(),
                                     modification: modification.clone(),
                                     localisation_score: *score,
                                     preferred: preferred_position.is_some_and(|p| p == *spos),
@@ -1813,7 +1823,7 @@ impl<Complexity> Index<SequencePosition> for Peptidoform<Complexity> {
     fn index(&self, index: SequencePosition) -> &Self::Output {
         match index {
             SequencePosition::NTerm => &self.sequence[0],
-            SequencePosition::Index(i, _) => &self.sequence[i],
+            SequencePosition::Index(i, _) => &self.sequence[i as usize],
             SequencePosition::CTerm => self.sequence.last().unwrap(),
         }
     }
@@ -1823,7 +1833,7 @@ impl<Complexity> IndexMut<SequencePosition> for Peptidoform<Complexity> {
     fn index_mut(&mut self, index: SequencePosition) -> &mut Self::Output {
         match index {
             SequencePosition::NTerm => &mut self.sequence[0],
-            SequencePosition::Index(i, _) => &mut self.sequence[i],
+            SequencePosition::Index(i, _) => &mut self.sequence[i as usize],
             SequencePosition::CTerm => self.sequence.last_mut().unwrap(),
         }
     }

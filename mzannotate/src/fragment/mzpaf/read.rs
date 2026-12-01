@@ -354,9 +354,11 @@ impl PeakAnnotation {
                             return Err(BoxedError::new(BasicKind::Error, "Invalid mzPAF peak annotation", "The peak annotation is a peptidoform main series fragment but the referenced analyte does not contain a recognised analyte definition.", context.clone()));
                         }
                     });
-                    let sequence_length = peptidoform.len();
-                    let Some(n_aa) =
-                        peptidoform.sequence().get(ordinal - 1).map(|a| a.aminoacid.aminoacid())
+                    let sequence_length = peptidoform.len() as u16;
+                    let Some(n_aa) = peptidoform
+                        .sequence()
+                        .get((ordinal - 1) as usize)
+                        .map(|a| a.aminoacid.aminoacid())
                     else {
                         return Err(BoxedError::new(
                             BasicKind::Error,
@@ -367,7 +369,7 @@ impl PeakAnnotation {
                     };
                     let Some(c_aa) = sequence_length
                         .checked_sub(ordinal)
-                        .and_then(|i| peptidoform.sequence().get(i))
+                        .and_then(|i| peptidoform.sequence().get(i as usize))
                         .map(|a| a.aminoacid.aminoacid())
                     else {
                         return Err(BoxedError::new(
@@ -499,7 +501,7 @@ impl PeakAnnotation {
             IonType::Internal(start, end) => {
                 let sequence_length = match target {
                     Some(AnalyteTarget::PeptidoformIon(pep)) => {
-                        pep.peptidoforms()[0].len() // TODO: this assumes no cross-linkers
+                        pep.peptidoforms()[0].len() as u16 // TODO: this assumes no cross-linkers
                     }
                     Some(AnalyteTarget::MolecularFormula(_)) => {
                         return Err(BoxedError::new(
@@ -567,12 +569,12 @@ pub(crate) enum IonType {
     MainSeries(
         u8,
         SatelliteLabel,
-        usize,
+        u16,
         Option<Peptidoform<SemiAmbiguous>>,
         Variant,
     ),
     Immonium(AminoAcid, Option<SimpleModification>),
-    Internal(usize, usize),
+    Internal(u16, u16),
     Named(String),
     Precursor,
     Reporter(MolecularFormula),
@@ -691,7 +693,7 @@ fn parse_ion<'a, const STRICT: bool>(
             } else {
                 (range.add_start(1_usize), SatelliteLabel::None)
             };
-            if let Some(ordinal) = next_number::<false, false, usize>(line, range.clone()) {
+            if let Some(ordinal) = next_number::<false, false, u16>(line, range.clone()) {
                 let range = range.add_start(ordinal.0);
 
                 let ordinal_num = handle!(single errors, ordinal.2.map_err(|err|
@@ -776,7 +778,7 @@ fn parse_ion<'a, const STRICT: bool>(
                                         base_context.clone().add_highlight((0, range.start_index() + 1..location)),
                                     )
                                 })
-                        }).and_then(|i| if i.len() < ordinal_num {
+                        }).and_then(|i| if i.len() < ordinal_num as usize{
                             Err(BoxedError::new(
                                 BasicKind::Error,
                                 "Interpretation too short",
@@ -784,7 +786,7 @@ fn parse_ion<'a, const STRICT: bool>(
                                 base_context.clone().add_highlight((0, range.start_index() + 1..location, format!("Peptidoform of length {}", i.len()))).add_highlight((0, range.start_index() - ordinal.0, ordinal.0, "Ordinal number")),
                             ))
                         } else {
-                            if STRICT && i.len() > ordinal_num {
+                            if STRICT && i.len() > ordinal_num as usize {
                                 errors.push(BoxedError::new(
                                     BasicKind::Warning,
                                     "Interpretation too long",
@@ -921,7 +923,7 @@ fn parse_ion<'a, const STRICT: bool>(
             ))
         }
         Some(b'm') => {
-            let first_ordinal = handle!(single errors, next_number::<false, false, usize>(line, range.add_start(1_usize))
+            let first_ordinal = handle!(single errors, next_number::<false, false, u16>(line, range.add_start(1_usize))
             .ok_or_else(|| {
                 BoxedError::new(
                     BasicKind::Error,
@@ -942,7 +944,7 @@ fn parse_ion<'a, const STRICT: bool>(
                     )),
                 ));
             }
-            let second_ordinal = handle!(single errors, next_number::<false, false, usize>(
+            let second_ordinal = handle!(single errors, next_number::<false, false, u16>(
                 line,
                 range.add_start(first_ordinal.0.saturating_add(2)),
             )

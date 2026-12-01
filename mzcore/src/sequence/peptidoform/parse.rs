@@ -553,7 +553,7 @@ impl PeptidoformIonSet {
         let mut ambiguous_found_positions: Vec<(
             SequencePosition,
             bool,
-            usize,
+            u16,
             Option<OrderedFloat<f64>>,
         )> = Vec::new();
         let mut ranged_unknown_position_modifications = Vec::new();
@@ -743,7 +743,7 @@ impl PeptidoformIonSet {
                     for (m, settings, r) in mods {
                         if let Some((id, score)) = match m {
                             ReturnModification::Defined(m) => {
-                                let id = ambiguous_lookup.len();
+                                let id = ambiguous_lookup.len() as u16;
                                 let mut entry =
                                     AmbiguousLookupEntry::new(format!("u{id}"), Some(m));
                                 entry.copy_settings(&settings);
@@ -881,7 +881,7 @@ impl PeptidoformIonSet {
                         place_modification(
                             modification,
                             settings,
-                            SequencePosition::Index(sequence_index, peptide.len()),
+                            SequencePosition::Index(sequence_index as u16, peptide.len() as u16),
                             &mut peptide,
                             &mut ambiguous_found_positions,
                             &mut cross_link_found_positions,
@@ -1002,7 +1002,7 @@ impl PeptidoformIonSet {
         // Fix the sequence positions to have the right peptide length
         for (pos, ..) in &mut ambiguous_found_positions {
             if let SequencePosition::Index(_, l) = pos {
-                *l = peptide.len();
+                *l = peptide.len() as u16;
             }
         }
 
@@ -1019,10 +1019,10 @@ impl PeptidoformIonSet {
         // Fill in ambiguous positions, ambiguous contains (index, preferred, id,
         // localisation_score)
         for (id, entry) in ambiguous_lookup.iter().enumerate().filter(|(i, e)| {
-            grouped_positions.contains_key(i)
-                || (!unknown_position_modifications.contains(i) && e.labile.is_none())
+            grouped_positions.contains_key(&(*i as u16))
+                || (!unknown_position_modifications.contains(&(*i as u16)) && e.labile.is_none())
         }) {
-            let Some(ambiguous) = grouped_positions.get(&id) else {
+            let Some(ambiguous) = grouped_positions.get(&(id as u16)) else {
                 combine_error(
                     &mut errors,
                     BoxedError::new(
@@ -1151,7 +1151,7 @@ fn place_modification(
     _settings: MUPSettings,
     position: SequencePosition,
     peptidoform: &mut Peptidoform<Linear>,
-    ambiguous_found_positions: &mut Vec<(SequencePosition, bool, usize, Option<OrderedFloat<f64>>)>,
+    ambiguous_found_positions: &mut Vec<(SequencePosition, bool, u16, Option<OrderedFloat<f64>>)>,
     cross_link_found_positions: &mut Vec<(usize, SequencePosition)>,
     ambiguous_lookup: &AmbiguousLookup,
 ) {
@@ -1163,7 +1163,7 @@ fn place_modification(
             cross_link_found_positions.push((id, position));
         }
         ReturnModification::Ambiguous(id, localisation_score, preferred) => {
-            if let Some(labile_index) = ambiguous_lookup[id].labile {
+            if let Some(labile_index) = ambiguous_lookup[id as usize].labile {
                 if let LabileLocation::Known(_, locations) =
                     &mut peptidoform.get_labile_mut()[labile_index].1
                 {
@@ -1439,7 +1439,7 @@ pub(super) fn global_unknown_position_mods<'a, const STRICT: bool>(
     line: &'a str,
     ontologies: &Ontologies,
     ambiguous_lookup: &mut AmbiguousLookup,
-) -> ParserResult<'a, (usize, Vec<usize>), BasicKind> {
+) -> ParserResult<'a, (usize, Vec<u16>), BasicKind> {
     let mut index = range.start;
     let mut modifications = Vec::new();
     let mut errs = Vec::new();
@@ -1466,14 +1466,14 @@ pub(super) fn global_unknown_position_mods<'a, const STRICT: bool>(
         ) {
             Ok(((ReturnModification::Defined(m), settings), warnings)) => {
                 combine_errors(&mut errs, warnings);
-                let id = ambiguous_lookup.len();
+                let id = ambiguous_lookup.len() as u16;
                 ambiguous_lookup.push(AmbiguousLookupEntry::new(format!("u{id}"), Some(m)));
-                ambiguous_lookup[id].copy_settings(&settings);
+                ambiguous_lookup[id as usize].copy_settings(&settings);
                 id
             }
             Ok(((ReturnModification::Ambiguous(id, ..), settings), warnings)) => {
                 combine_errors(&mut errs, warnings);
-                ambiguous_lookup[id].copy_settings(&settings);
+                ambiguous_lookup[id as usize].copy_settings(&settings);
                 id
             }
             Ok(((ReturnModification::CrossLinkReferenced(_), _), warnings)) => {
@@ -1530,11 +1530,11 @@ pub(super) fn global_unknown_position_mods<'a, const STRICT: bool>(
         };
         if number > 1 {
             let group_name = ambiguous_lookup.len();
-            ambiguous_lookup[id].group = Some(group_name);
+            ambiguous_lookup[id as usize].group = Some(group_name);
             modifications.push(id);
             for _ in 0..number {
-                modifications.push(ambiguous_lookup.len());
-                ambiguous_lookup.push(ambiguous_lookup[id].clone());
+                modifications.push(ambiguous_lookup.len() as u16);
+                ambiguous_lookup.push(ambiguous_lookup[id as usize].clone());
             }
         } else {
             modifications.push(id);
@@ -1609,7 +1609,7 @@ fn labile_modifications<'a, const STRICT: bool>(
                         ),
                     );
                 }
-                let m = &mut ambiguous_lookup[id];
+                let m = &mut ambiguous_lookup[id as usize];
                 m.labile = Some(labile.len());
                 if let Some(modification) = &m.modification {
                     labile.push((

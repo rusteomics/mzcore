@@ -124,7 +124,7 @@ fn parse_intermediate_representation<'a>(
     // series number
     let num_range = range.start + 1 + modifier.map_or(0, char::len_utf8)..range.end;
     let (length, _, num) =
-        next_number::<false, false, usize>(line, num_range.clone()).ok_or_else(|| {
+        next_number::<false, false, u16>(line, num_range.clone()).ok_or_else(|| {
             BoxedError::new(
                 BasicKind::Error,
                 "Invalid MaxQuant fragment annotation",

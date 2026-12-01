@@ -993,7 +993,7 @@ impl<W: Write, State: CanWriteProteins> MzTabWriter<W, State> {
                                     let i = match l {
                                         SequencePosition::NTerm => 0,
                                         SequencePosition::Index(i, _) => 1 + i,
-                                        SequencePosition::CTerm => usize::MAX,
+                                        SequencePosition::CTerm => u16::MAX,
                                     };
                                     score.as_ref().map_or_else(
                                         || i.to_string(),
@@ -1237,10 +1237,11 @@ impl<W: Write, State: CanWritePSMs> MzTabWriter<W, State> {
                                     localisation_score,
                                     ..
                                 } => {
-                                    if ambiguous[*id].0.is_none() {
-                                        ambiguous[*id].0 = Some(make_mztab_mod(modification));
+                                    if ambiguous[*id as usize].0.is_none() {
+                                        ambiguous[*id as usize].0 =
+                                            Some(make_mztab_mod(modification));
                                     }
-                                    ambiguous[*id].1.push((i, *localisation_score));
+                                    ambiguous[*id as usize].1.push((i, *localisation_score));
                                 }
                                 Modification::Simple(m) => {
                                     use std::fmt::Write;

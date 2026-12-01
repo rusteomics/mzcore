@@ -151,7 +151,7 @@ pub enum AmbiguousLabel {
         /// Which amino acid is used
         option: AminoAcid,
         /// What location in the sequence are we talking about
-        sequence_index: usize,
+        sequence_index: u16,
         /// Peptidoform index
         peptidoform_index: usize,
         /// Peptidoform ion index
@@ -161,7 +161,7 @@ pub enum AmbiguousLabel {
     /// to encode this as an amino acid currently.
     IsoAsparticAcid {
         /// What location in the sequence are we talking about
-        sequence_index: usize,
+        sequence_index: u16,
         /// Peptidoform index
         peptidoform_index: usize,
         /// Peptidoform ion index
@@ -170,7 +170,7 @@ pub enum AmbiguousLabel {
     /// An ambiguous modification, with the actual position
     Modification {
         /// Which ambiguous modification
-        id: usize,
+        id: u16,
         /// Which location
         sequence_index: SequencePosition,
         /// Peptidoform index

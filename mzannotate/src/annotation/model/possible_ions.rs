@@ -76,9 +76,9 @@ impl FragmentationModel {
                                   amino_acid_side_chains: &(u8, Option<Vec<AminoAcid>>),
                                   c_terminal| {
             let peptide_slice = &peptidoform[if c_terminal {
-                sequence_index..peptidoform.len()
+                sequence_index as usize..peptidoform.len()
             } else {
-                0..sequence_index
+                0..sequence_index as usize
             }];
             neutral_losses
                 .iter()

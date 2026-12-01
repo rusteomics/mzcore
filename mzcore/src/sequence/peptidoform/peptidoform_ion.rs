@@ -201,7 +201,7 @@ impl PeptidoformIon {
                     sequence_index: position_2.1,
                     linker: linker.clone(),
                     name: name.clone(),
-                    side: left,
+                    side: Box::new(left),
                 },
             );
             self.peptidoforms[position_2.0].add_modification(
@@ -211,7 +211,7 @@ impl PeptidoformIon {
                     sequence_index: position_1.1,
                     linker,
                     name,
-                    side: right,
+                    side: Box::new(right),
                 },
             );
             according_to_rules

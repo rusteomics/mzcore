@@ -70,7 +70,7 @@ impl<Complexity> Peptidoform<Complexity> {
                 && id.chars().all(|c| c.is_ascii_alphanumeric())
         }
 
-        let mut identifiers = HashSet::new();
+        let mut identifiers: HashSet<&str> = HashSet::new();
         let mut ambiguous_mods = HashSet::new();
         for labile_identifier in self.get_labile().iter().filter_map(|(_, p)| {
             if let LabileLocation::Known(i, _) = p {
@@ -321,7 +321,7 @@ impl Peptidoform<Linear> {
     /// When a mod cannot be placed anywhere
     pub(super) fn apply_unknown_position_modification(
         &mut self,
-        unknown_position_modifications: &[usize],
+        unknown_position_modifications: &[u16],
         ambiguous_lookup: &AmbiguousLookup,
     ) -> Result<(), Vec<BoxedError<'static, BasicKind>>> {
         let mut errors = Vec::new();
@@ -339,7 +339,7 @@ impl Peptidoform<Linear> {
                 continue;
             }
 
-            let entry = &ambiguous_lookup[*modification];
+            let entry = &ambiguous_lookup[*modification as usize];
             if let Some(m) = &entry.modification {
                 if !self.add_unknown_position_modification(m.clone(), .., &entry.as_settings()) {
                     combine_error(
@@ -397,23 +397,18 @@ impl Peptidoform<Linear> {
     /// It panics when information for an ambiguous modification is missing (name/mod).
     pub(super) fn apply_ranged_unknown_position_modification(
         &self,
-        ranged_unknown_position_modifications: &[(
-            usize,
-            usize,
-            usize,
-            Option<OrderedFloat<f64>>,
-        )],
+        ranged_unknown_position_modifications: &[(usize, usize, u16, Option<OrderedFloat<f64>>)],
         ambiguous_lookup: &AmbiguousLookup,
         ambiguous_found_positions: &mut Vec<(
             SequencePosition,
             bool,
-            usize,
+            u16,
             Option<OrderedFloat<f64>>,
         )>,
     ) -> Result<(), Vec<BoxedError<'static, BasicKind>>> {
         let mut errors = Vec::new();
         for (start, end, id, score) in ranged_unknown_position_modifications {
-            let Some(entry) = ambiguous_lookup.get(*id) else {
+            let Some(entry) = ambiguous_lookup.get(*id as usize) else {
                 errors.push(BoxedError::new(
                     BasicKind::Error,
                     "Modification of unknown position is not defined",

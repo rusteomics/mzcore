@@ -119,7 +119,7 @@ impl SimpleModificationInner {
             offset += part.len() + 1;
         }
         if let Some(ReturnModification::Ambiguous(id, _, true)) = &modification {
-            ambiguous_lookup[*id].copy_settings(&settings);
+            ambiguous_lookup[*id as usize].copy_settings(&settings);
         }
         if errors.iter().any(|e| e.get_kind().is_error(())) {
             Err(errors)
@@ -674,7 +674,7 @@ fn handle_ambiguous_modification<'a>(
         .iter()
         .enumerate()
         .find(|(_, entry)| entry.name.eq_ignore_ascii_case(group.0))
-        .map(|(index, entry)| (index, entry.modification.as_ref()));
+        .map(|(index, entry)| (index as u16, entry.modification.as_ref()));
     // Handle all possible cases of having a modification found at this position and having a
     // modification defined in the ambiguous lookup
     match (modification, found_definition) {
@@ -705,7 +705,7 @@ fn handle_ambiguous_modification<'a>(
         }
         // Have a mod defined here, the name present in the lookup but not yet the mod
         (Some(m), Some((index, None))) => {
-            ambiguous_lookup[index].modification = Some(m);
+            ambiguous_lookup[index as usize].modification = Some(m);
             Ok((
                 SingleReturnModification::Modification(ReturnModification::Ambiguous(
                     index,
@@ -726,7 +726,7 @@ fn handle_ambiguous_modification<'a>(
         )),
         // The mod is not already in the lookup
         (m, None) => {
-            let index = ambiguous_lookup.len();
+            let index = ambiguous_lookup.len() as u16;
             let preferred = m.is_some();
             ambiguous_lookup.push(AmbiguousLookupEntry::new(group.0.to_string(), m));
             Ok((
@@ -748,7 +748,7 @@ pub enum ReturnModification {
     Defined(SimpleModification),
     /// A modification that references an ambiguous modification, (id, localisation score,
     /// preferred)
-    Ambiguous(usize, Option<OrderedFloat<f64>>, bool),
+    Ambiguous(u16, Option<OrderedFloat<f64>>, bool),
     /// A modification that references a cross-link
     CrossLinkReferenced(usize),
 }

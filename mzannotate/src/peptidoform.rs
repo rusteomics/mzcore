@@ -103,8 +103,8 @@ pub(crate) fn generate_theoretical_fragments_inner<Complexity, Mode: MassOutputM
         Vec::with_capacity(20 * peptidoform.sequence().len() + 75); // Empirically derived required size of the buffer (Derived from Hecklib)
     for sequence_index in 0..peptidoform.sequence().len() {
         let position = PeptidePosition::n(
-            SequencePosition::Index(sequence_index, peptidoform.len()),
-            peptidoform.len(),
+            SequencePosition::Index(sequence_index as u16, peptidoform.len() as u16),
+            peptidoform.len() as u16,
         );
         let mut cross_links = Vec::new();
         let visited_peptides = vec![peptidoform_index];
@@ -160,7 +160,7 @@ pub(crate) fn generate_theoretical_fragments_inner<Complexity, Mode: MassOutputM
                         &[peptidoform_index],
                         &mut cross_links,
                         model.allow_cross_link_cleavage,
-                        SequencePosition::Index(sequence_index, peptidoform.len()),
+                        SequencePosition::Index(sequence_index as u16, peptidoform.len() as u16),
                         peptidoform_index,
                         peptidoform_ion_index,
                         &model.glycan,
@@ -180,7 +180,7 @@ pub(crate) fn generate_theoretical_fragments_inner<Complexity, Mode: MassOutputM
             &(c_term, c_term_specific, c_term_losses),
             &(modifications_total, modifications_specific),
             &mut charge_carriers,
-            SequencePosition::Index(sequence_index, peptidoform.len()),
+            SequencePosition::Index(sequence_index as u16, peptidoform.len() as u16),
             peptidoform.sequence().len(),
             &model.ions(position, peptidoform),
             peptidoform_ion_index,
@@ -206,8 +206,8 @@ pub(crate) fn generate_theoretical_fragments_inner<Complexity, Mode: MassOutputM
             .map(|i| {
                 let o = model.ions(
                     PeptidePosition::n(
-                        SequencePosition::Index(i, peptidoform.len()),
-                        peptidoform.len(),
+                        SequencePosition::Index(i as u16, peptidoform.len() as u16),
+                        peptidoform.len() as u16,
                     ),
                     peptidoform,
                 );
@@ -316,12 +316,12 @@ pub(crate) fn generate_theoretical_fragments_inner<Complexity, Mode: MassOutputM
                                 &FragmentType::Internal(
                                     Some((frag_n, frag_c)),
                                     PeptidePosition::n(
-                                        SequencePosition::Index(n, peptidoform.len()),
-                                        peptidoform.len(),
+                                        SequencePosition::Index(n as u16, peptidoform.len() as u16),
+                                        peptidoform.len() as u16,
                                     ),
                                     PeptidePosition::c(
-                                        SequencePosition::Index(c, peptidoform.len()),
-                                        peptidoform.len(),
+                                        SequencePosition::Index(c as u16, peptidoform.len() as u16),
+                                        peptidoform.len() as u16,
                                     ),
                                 ),
                                 &Multi::default(),
@@ -414,7 +414,7 @@ pub(crate) fn generate_theoretical_fragments_inner<Complexity, Mode: MassOutputM
     for (sequence_index, position) in peptidoform.sequence().iter().enumerate() {
         let attachment = (
             position.aminoacid.aminoacid(),
-            SequencePosition::Index(sequence_index, peptidoform.len()),
+            SequencePosition::Index(sequence_index as u16, peptidoform.len() as u16),
         );
         for modification in &position.modifications {
             output.extend(modification::generate_theoretical_fragments(

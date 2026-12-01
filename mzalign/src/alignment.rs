@@ -208,8 +208,8 @@ where
                             let mass_a = seq_a.cast_peptidoform().sequence()[index_a]
                                 .calculate_masses_inner::<OutputMonoIsotopic>(
                                     SequencePosition::Index(
-                                        index_a,
-                                        seq_a.cast_peptidoform().len(),
+                                        index_a as u16,
+                                        seq_a.cast_peptidoform().len() as u16,
                                     ),
                                     0,
                                     0,
@@ -220,8 +220,8 @@ where
                             let mass_b = seq_b.cast_peptidoform()[index_b]
                                 .calculate_masses_inner::<OutputMonoIsotopic>(
                                     SequencePosition::Index(
-                                        index_b,
-                                        seq_b.cast_peptidoform().len(),
+                                        index_b as u16,
+                                        seq_b.cast_peptidoform().len() as u16,
                                     ),
                                     0,
                                     0,
@@ -430,7 +430,10 @@ impl<A: HasPeptidoform<Linear>, B: HasPeptidoform<Linear>> Alignment<A, B> {
                 .enumerate()
                 .fold(Multi::default(), |acc, (index, s)| {
                     acc * s.calculate_masses_inner::<Mode>(
-                        SequencePosition::Index(index, self.seq_a.cast_peptidoform().len()),
+                        SequencePosition::Index(
+                            index as u16,
+                            self.seq_a.cast_peptidoform().len() as u16,
+                        ),
                         0,
                         0,
                     )
@@ -449,7 +452,10 @@ impl<A: HasPeptidoform<Linear>, B: HasPeptidoform<Linear>> Alignment<A, B> {
                 .enumerate()
                 .fold(Multi::default(), |acc, (index, s)| {
                     acc * s.calculate_masses_inner::<Mode>(
-                        SequencePosition::Index(index, self.seq_b.cast_peptidoform().len()),
+                        SequencePosition::Index(
+                            index as u16,
+                            self.seq_b.cast_peptidoform().len() as u16,
+                        ),
                         0,
                         0,
                     )

@@ -11,7 +11,7 @@ pub enum SequencePosition {
     /// N-terminal
     NTerm,
     /// An amino acid at the given index with a given sequence length
-    Index(usize, usize),
+    Index(u16, u16),
     /// C-terminal
     CTerm,
 }
@@ -40,7 +40,7 @@ impl std::ops::Add<u8> for SequencePosition {
     #[allow(clippy::suspicious_arithmetic_impl)] // It is correct
     fn add(self, rhs: u8) -> Self::Output {
         match self {
-            Self::Index(i, l) => Self::Index(i.saturating_add(rhs as usize).min(l - 1), l),
+            Self::Index(i, l) => Self::Index(i.saturating_add(rhs as u16).min(l - 1), l),
             n => n,
         }
     }
@@ -53,7 +53,7 @@ impl std::ops::Sub<u8> for SequencePosition {
 
     fn sub(self, rhs: u8) -> Self::Output {
         match self {
-            Self::Index(i, l) => Self::Index(i.saturating_sub(rhs as usize), l),
+            Self::Index(i, l) => Self::Index(i.saturating_sub(rhs as u16), l),
             n => n,
         }
     }
@@ -93,8 +93,8 @@ impl SequencePosition {
     /// * `1..=peptide_length` is in the sequence
     /// * `peptide_length + 1` is C term
     ///
-    /// Rteurns None when the index is outside of the peptiude range.
-    pub const fn from_index(index: usize, peptide_length: usize) -> Option<Self> {
+    /// Returns None when the index is outside of the peptide range.
+    pub const fn from_index(index: u16, peptide_length: u16) -> Option<Self> {
         match index {
             0 => Some(Self::NTerm),
             c if c == peptide_length + 1 => Some(Self::CTerm),
@@ -125,14 +125,14 @@ pub struct PeptidePosition {
     /// The sequence index (0 based into the peptide sequence)
     pub sequence_index: SequencePosition,
     /// The series number (1 based from the ion series terminal)
-    pub series_number: usize,
+    pub series_number: u16,
     /// The length of the whole sequence
-    pub sequence_length: usize,
+    pub sequence_length: u16,
 }
 
 impl PeptidePosition {
     /// Generate a position for N terminal ion series
-    pub const fn n(sequence_index: SequencePosition, length: usize) -> Self {
+    pub const fn n(sequence_index: SequencePosition, length: u16) -> Self {
         Self {
             sequence_index,
             series_number: match sequence_index {
@@ -145,7 +145,7 @@ impl PeptidePosition {
     }
 
     /// Generate a position for C terminal ion series
-    pub const fn c(sequence_index: SequencePosition, length: usize) -> Self {
+    pub const fn c(sequence_index: SequencePosition, length: u16) -> Self {
         Self {
             sequence_index,
             series_number: match sequence_index {

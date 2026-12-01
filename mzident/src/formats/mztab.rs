@@ -386,7 +386,7 @@ impl MzTabPSM {
                         match modification {
                             MzTabReturnModification::Defined(location, modification) => {
                                 peptide.add_simple_modification(
-                                    SequencePosition::from_index(location, peptide.len()).ok_or_else(|| {
+                                    SequencePosition::from_index(location as u16, peptide.len() as u16).ok_or_else(|| {
                                         BoxedError::new(
                                             BasicKind::Error,
                                             "Invalid modification position",
@@ -412,7 +412,7 @@ impl MzTabPSM {
                                     .into_iter()
                                     .map(|(index, score)| {
                                         Ok((
-                                            SequencePosition::from_index(index, peptide.len()).ok_or_else(|| {
+                                            SequencePosition::from_index(index as u16, peptide.len() as u16).ok_or_else(|| {
                                                 BoxedError::new(
                                                     BasicKind::Error,
                                                     "Invalid modification position",
