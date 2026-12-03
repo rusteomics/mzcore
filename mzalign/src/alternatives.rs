@@ -6,7 +6,7 @@ use mzcore::{
     chemistry::{AmbiguousMolecule, OutputMonoIsotopic},
     glycan::FullGlycan,
     quantities::{Multi, Tolerance, WithinTolerance},
-    sequence::{HasPeptidoform, Linear, Modification, Peptidoform, SequenceElement},
+    sequence::{Linear, Modification, Peptidoform, SequenceElement},
     system::f64::Mass,
 };
 
@@ -67,14 +67,14 @@ use mzcore::{
 /// [^3]: Pitzer, E.; Masselot, A.; Colinge, J. Assessing Peptide de Novo Sequencing Algorithms
 /// Performance on Large and Diverse Data Sets. Proteomics 2007, 7 (17), 3051–3054.
 /// [DOI: 10.1002/pmic.200700224](https://doi.org/10.1002/pmic.200700224)
-pub fn common_amino_acids<A: HasPeptidoform<Linear>, B: HasPeptidoform<Linear>>(
-    seq_a: A,
-    seq_b: B,
+pub fn common_amino_acids(
+    seq_a: impl AsRef<Peptidoform<Linear>>,
+    seq_b: impl AsRef<Peptidoform<Linear>>,
     prefix_tolerance: Tolerance<Mass>,
     amino_acid_tolerance: Tolerance<Mass>,
 ) -> u16 {
-    let options_a = calculate_masses(seq_a.cast_peptidoform());
-    let options_b = calculate_masses(seq_b.cast_peptidoform());
+    let options_a = calculate_masses(seq_a.as_ref());
+    let options_b = calculate_masses(seq_b.as_ref());
     let mut common = 0;
     for (prefix_b, seq_b) in options_b {
         if options_a.iter().any(|(prefix_a, seq_a)| {
@@ -135,8 +135,8 @@ fn calculate_masses(p: &Peptidoform<Linear>) -> Vec<(Multi<Mass>, Multi<Mass>)> 
                     .0;
             }
             (
-                prefix_masses.into_iter().map(|m| m.mass()).collect(),
-                masses.into_iter().map(|m| m.mass()).collect(),
+                prefix_masses.iter().map(mzcore::chemistry::MassOutput::mass).collect(),
+                masses.iter().map(mzcore::chemistry::MassOutput::mass).collect(),
             )
         })
         .collect()
@@ -145,11 +145,10 @@ fn calculate_masses(p: &Peptidoform<Linear>) -> Vec<(Multi<Mass>, Multi<Mass>)> 
 /// Levenshtein distance is a metric calculating the number of edits that need to be made to get
 /// from sequence A to sequence B. It only considers insertions, deletions, and substitutions.
 /// The caller has to define when two sequence elements are considered identical as this depends on
-/// the application. For example two sequence elements could be identical only if everything is 100%
-/// identical or if the amino acid plus the modifications are the same formula or mass. The
-/// arguments to the call back are the sequence element on A with the list of terminal (N and/or C)
-/// modifications, and the same for sequence B, the list of terminal modifications is empty for any
-/// amino acid in the middle of the sequence.
+/// the application. For example, two sequence elements could be identical only if everything is
+/// 100% identical or if the amino acid plus the modifications are the same formula or mass. The
+/// arguments to the callback are possible N terminal modifications, the sequence element, and the
+/// possible C terminal modifications on A, and the same for sequence B.
 ///
 /// ```rust
 /// use mzcore::{
@@ -171,60 +170,52 @@ fn calculate_masses(p: &Peptidoform<Linear>) -> Vec<(Multi<Mass>, Multi<Mass>)> 
 /// let distance = mzalign::alternatives::levenshtein(
 ///     &seq_a,
 ///     &seq_b,
-///     |(aa, ma), (ab, mb)| aa == ab && ma == mb,
+///     |(na, aa, ca), (nb, ab, cb)| na == nb && aa == ab && ca == cb,
 /// );
 /// assert_eq!(distance, 6); // G-N, ins G, F-M[oxidation], A-M, M-A, L-I
 /// // Get the distance with an identity based on the mass of the sequence element
 /// let distance = mzalign::alternatives::levenshtein(
 ///     &seq_a,
 ///     &seq_b,
-///     |(aa, ma), (ab, mb)| {
+///     |(na, aa, ca), (nb, ab, cb)| {
 ///         Tolerance::new_absolute(Mass::new::<dalton>(
 ///             0.1,
 ///         ))
 ///         .within(
 ///             &(aa.monoisotopic_masses()
-///                 + ma.monoisotopic_mass()),
+///                 + na.map_or_default(|f| f.monoisotopic_mass())
+///                 + ca.map_or_default(|f| f.monoisotopic_mass())),
 ///             &(ab.monoisotopic_masses()
-///                 + mb.monoisotopic_mass()),
+///                 + nb.map_or_default(|f| f.monoisotopic_mass())
+///                 + cb.map_or_default(|f| f.monoisotopic_mass())),
 ///         )
 ///     },
 /// );
 /// assert_eq!(distance, 4);  // G-N, ins G, A-M, M-A
 /// ```
-pub fn levenshtein<A: HasPeptidoform<Linear>, B: HasPeptidoform<Linear>>(
-    seq_a: A,
-    seq_b: B,
+pub fn levenshtein(
+    seq_a: impl AsRef<Peptidoform<Linear>>,
+    seq_b: impl AsRef<Peptidoform<Linear>>,
     are_identical: impl Fn(
-        (&SequenceElement<Linear>, &[Modification]),
-        (&SequenceElement<Linear>, &[Modification]),
+        (
+            Option<&[Modification]>,
+            &SequenceElement<Linear>,
+            Option<&[Modification]>,
+        ),
+        (
+            Option<&[Modification]>,
+            &SequenceElement<Linear>,
+            Option<&[Modification]>,
+        ),
     ) -> bool,
 ) -> u16 {
-    let sa = seq_a.cast_peptidoform();
-    let sb = seq_b.cast_peptidoform();
+    let sa = seq_a.as_ref();
+    let sb = seq_b.as_ref();
 
     // This is the easiest case
     if sa.is_empty() || sb.is_empty() {
         return sa.len().max(sb.len()) as u16;
     }
-
-    // If the peptide is length one and has both N terminal and C terminal modifications there still
-    // needs to be a slice of modifications with N and C combined.
-    let fallback_a = if sa.len() == 1 {
-        let mut r = sa.get_n_term().to_vec();
-        r.extend_from_slice(sa.get_c_term());
-        r
-    } else {
-        Vec::new()
-    };
-
-    let fallback_b = if sb.len() == 1 {
-        let mut r = sb.get_n_term().to_vec();
-        r.extend_from_slice(sb.get_c_term());
-        r
-    } else {
-        Vec::new()
-    };
 
     // Set up the last two score rows from the full matrix to keep the memory size in check.
     let mut row1 = (0_u16..).take(sb.len() + 1).collect::<Vec<_>>();
@@ -234,36 +225,34 @@ pub fn levenshtein<A: HasPeptidoform<Linear>, B: HasPeptidoform<Linear>>(
         row2[0] = index_a as u16 + 1;
 
         // Get the correct list of terminal modifications
-        let terminal_mods_a = if index_a == 0 && sa.len() == 1 {
-            &fallback_a
-        } else if index_a == 0 {
-            sa.get_n_term()
-        } else if index_a == sa.len() - 1 {
-            sa.get_c_term()
+        let na = if index_a == 0 {
+            Some(sa.get_n_term())
         } else {
-            &[]
+            None
+        };
+        let ca = if index_a == sa.len() - 1 {
+            Some(sa.get_c_term())
+        } else {
+            None
         };
 
         for (index_b, seq_b) in sb.sequence().iter().enumerate() {
             // Get the correct list of terminal modifications
-            let terminal_mods_b = if index_b == 0 && sb.len() == 1 {
-                &fallback_b
-            } else if index_b == 0 {
-                sb.get_n_term()
-            } else if index_b == sb.len() - 1 {
-                sb.get_c_term()
+            let nb = if index_b == 0 {
+                Some(sb.get_n_term())
             } else {
-                &[]
+                None
+            };
+            let cb = if index_b == sb.len() - 1 {
+                Some(sb.get_c_term())
+            } else {
+                None
             };
 
             // Calculate the score of all options and keep the lowest score
             let del = row1[index_b + 1] + 1;
             let ins = row2[index_b] + 1;
-            let sub = row1[index_b]
-                + u16::from(!are_identical(
-                    (seq_a, terminal_mods_a),
-                    (seq_b, terminal_mods_b),
-                ));
+            let sub = row1[index_b] + u16::from(!are_identical((na, seq_a, ca), (nb, seq_b, cb)));
 
             row2[index_b + 1] = del.min(ins).min(sub);
         }
