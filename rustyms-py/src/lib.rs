@@ -1618,10 +1618,10 @@ impl AnnotatedSpectrum {
     }
 }
 
-/// Python bindings to the mzcore library.
+/// Python bindings to the mzcore library (previously called rustyms).
 #[pymodule]
-#[pyo3(name = "mzcore")]
-fn mzcore_py03(_py: Python, m: &Bound<'_, PyModule>) -> PyResult<()> {
+#[pyo3(name = "rustyms")]
+fn rustyms_py03(_py: Python, m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<Alignment>()?;
     m.add_class::<AminoAcid>()?;
     m.add_class::<AnnotatedPeak>()?;

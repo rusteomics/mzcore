@@ -14,6 +14,7 @@ pub mod prelude {
 mod align_matrix;
 mod align_type;
 mod alignment;
+pub mod alternatives;
 #[cfg(test)]
 mod bad_alignments;
 mod diagonal_array;

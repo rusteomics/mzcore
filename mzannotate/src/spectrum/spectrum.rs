@@ -3,7 +3,11 @@ use std::num::NonZeroU32;
 use mzcore::{chemistry::MassOutputMode, system::MassOverCharge};
 use mzcv::term;
 use mzdata::{
-    meta::DissociationMethodTerm, mzpeaks::{MZPeakSetType, peak_set::PeakSetVec, prelude::*}, params::{ParamDescribed, ParamLike, Unit, Value, ValueRef}, prelude::{IonProperties, SpectrumLike}, spectrum::{MultiLayerSpectrum, SelectedIon, SpectrumDescription},
+    meta::DissociationMethodTerm,
+    mzpeaks::{MZPeakSetType, peak_set::PeakSetVec, prelude::*},
+    params::{ParamDescribed, ParamLike, Unit, Value, ValueRef},
+    prelude::{IonProperties, SpectrumLike},
+    spectrum::{MultiLayerSpectrum, SelectedIon, SpectrumDescription},
 };
 use thin_vec::ThinVec;
 
@@ -143,18 +147,25 @@ impl<Spectrum: SpectrumLike, Mode: MassOutputMode> From<Spectrum> for AnnotatedS
                 // Ignore empty params
             } else if let Some(term) = to_mzcv_term(param) {
                 if let Some(unit) = Attribute::unit(param.unit) {
-                    this.attributes.push(vec![Attribute::new(term, param.value.clone()), unit].into());
+                    this.attributes
+                        .push(vec![Attribute::new(term, param.value.clone()), unit].into());
                 } else {
                     this.attributes[0].push(Attribute::new(term, param.value.clone()));
                 }
             } else {
-                this.attributes.push(vec![
-                    Attribute::new(
-                        term!(MS:1003275|other attribute name),
-                        Value::String(param.name().to_string()),
-                    ),
-                    Attribute::new(term!(MS:1003276|other attribute value), param.value.clone()),
-                ].into());
+                this.attributes.push(
+                    vec![
+                        Attribute::new(
+                            term!(MS:1003275|other attribute name),
+                            Value::String(param.name().to_string()),
+                        ),
+                        Attribute::new(
+                            term!(MS:1003276|other attribute value),
+                            param.value.clone(),
+                        ),
+                    ]
+                    .into(),
+                );
             }
         };
 
@@ -174,13 +185,16 @@ impl<Spectrum: SpectrumLike, Mode: MassOutputMode> From<Spectrum> for AnnotatedS
             this.attributes.push(vec![attr, unit].into());
 
             if scan.injection_time != 0.0 {
-                this.attributes.push(vec![
-                    Attribute::new(
-                        term!(MS:1000927|ion injection time),
-                        Value::Float(f64::from(scan.injection_time)),
-                    ),
-                    Attribute::unit(Unit::Millisecond).unwrap(),
-                ].into());
+                this.attributes.push(
+                    vec![
+                        Attribute::new(
+                            term!(MS:1000927|ion injection time),
+                            Value::Float(f64::from(scan.injection_time)),
+                        ),
+                        Attribute::unit(Unit::Millisecond).unwrap(),
+                    ]
+                    .into(),
+                );
             }
 
             for param in scan.params() {
@@ -190,23 +204,29 @@ impl<Spectrum: SpectrumLike, Mode: MassOutputMode> From<Spectrum> for AnnotatedS
         if let Some(precursor) = value.precursor()
             && let Some(ion) = precursor.ions.first()
         {
-            this.attributes.push(vec![
-                Attribute::new(term!(MS:1000744|selected ion m/z), Value::Float(ion.mz())),
-                Attribute::unit(Unit::MZ).unwrap(),
-            ].into());
+            this.attributes.push(
+                vec![
+                    Attribute::new(term!(MS:1000744|selected ion m/z), Value::Float(ion.mz())),
+                    Attribute::unit(Unit::MZ).unwrap(),
+                ]
+                .into(),
+            );
             if let Some(z) = ion.charge() {
                 this.attributes[0].push(Attribute::new(
                     term!(MS:1000041|charge state),
                     Value::Int(i64::from(z)),
                 ));
             }
-            this.attributes.push(vec![
-                Attribute::new(
-                    term!(MS:1000042|peak intensity),
-                    Value::Float(f64::from(ion.intensity)),
-                ),
-                Attribute::unit(Unit::MZ).unwrap(),
-            ].into());
+            this.attributes.push(
+                vec![
+                    Attribute::new(
+                        term!(MS:1000042|peak intensity),
+                        Value::Float(f64::from(ion.intensity)),
+                    ),
+                    Attribute::unit(Unit::MZ).unwrap(),
+                ]
+                .into(),
+            );
 
             for param in ion.params() {
                 handle_param(param, &mut this);
@@ -347,8 +367,8 @@ fn precursor_space(p: &mzdata::spectrum::Precursor) -> mzcore::space::UsedSpace 
         + p.isolation_window.lower_bound.space()
         + p.isolation_window.upper_bound.space()
         + mzcore::space::UsedSpace::stack(2) // Unit + flags
-        + slice_space(p.isolation_window.params(), param_space)
-        + p.activation.energy.space() 
+        // + slice_space(p.isolation_window.params(), param_space) TODO: fix
+        + p.activation.energy.space()
         + vec_space(&p.activation.params, param_space)
         + slice_space(p.activation.methods(), |_| mzcore::space::UsedSpace::stack(size_of::<DissociationMethodTerm>()))
         + vec_space(&p.ions, selected_ion_space)
@@ -356,10 +376,16 @@ fn precursor_space(p: &mzdata::spectrum::Precursor) -> mzcore::space::UsedSpace 
     .set_total::<mzdata::spectrum::Precursor>()
 }
 
-fn selected_ion_space(i: &SelectedIon) -> mzcore::space::UsedSpace{
-use mzcore::space::Space;
-    (i.mz.space() + i.intensity.space() + i.charge.space() + mzcore::space::UsedSpace::stack(size_of::<usize>()) + i.params.as_ref().map(|p| vec_space(p.as_ref(), param_space)).unwrap_or_default()
-    )
+fn selected_ion_space(i: &SelectedIon) -> mzcore::space::UsedSpace {
+    use mzcore::space::Space;
+    (i.mz.space()
+        + i.intensity.space()
+        + i.charge.space()
+        + mzcore::space::UsedSpace::stack(size_of::<usize>())
+        + i.params
+            .as_ref()
+            .map(|p| vec_space(p.as_ref(), param_space))
+            .unwrap_or_default())
     .set_total::<SelectedIon>()
 }
 
