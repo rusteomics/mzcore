@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use uom::fmt::DisplayStyle;
 
 use crate::{
+    chemistry::MassOutput,
     quantities::Multi,
     system::{Mass, MassOverCharge, OrderedMass, OrderedRatio, Ratio, da},
 };
@@ -294,6 +295,34 @@ impl WithinTolerance<Multi<Mass>, Mass> for Tolerance<Mass> {
 impl WithinTolerance<Mass, Multi<Mass>> for Tolerance<Mass> {
     #[inline]
     fn within(&self, a: &Mass, b: &Multi<Mass>) -> bool {
+        b.iter().any(|b| self.within(a, b))
+    }
+}
+
+impl WithinTolerance<MassOutput, MassOutput> for Tolerance<Mass> {
+    #[inline]
+    fn within(&self, a: &MassOutput, b: &MassOutput) -> bool {
+        self.within(&a.mass(), &b.mass())
+    }
+}
+
+impl WithinTolerance<Multi<MassOutput>, Multi<MassOutput>> for Tolerance<Mass> {
+    #[inline]
+    fn within(&self, a: &Multi<MassOutput>, b: &Multi<MassOutput>) -> bool {
+        a.iter().cartesian_product(b.iter()).any(|(a, b)| self.within(a, b))
+    }
+}
+
+impl WithinTolerance<Multi<MassOutput>, MassOutput> for Tolerance<Mass> {
+    #[inline]
+    fn within(&self, a: &Multi<MassOutput>, b: &MassOutput) -> bool {
+        a.iter().any(|a| self.within(a, b))
+    }
+}
+
+impl WithinTolerance<MassOutput, Multi<MassOutput>> for Tolerance<Mass> {
+    #[inline]
+    fn within(&self, a: &MassOutput, b: &Multi<MassOutput>) -> bool {
         b.iter().any(|b| self.within(a, b))
     }
 }

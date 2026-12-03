@@ -18,7 +18,7 @@ use mzcore::{
 };
 use mzcv::{AccessionCode, curie, term};
 use mzdata::spectrum::SpectrumDescription;
-#[expect(unused_imports)]
+#[allow(unused_imports)]
 use mzdata::{
     mzpeaks::prelude::PeakCollectionMut,
     params::{ParamValue, Unit, Value},

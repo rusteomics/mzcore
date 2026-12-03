@@ -39,5 +39,5 @@ pub fn levenshtein_distance(word1: &str, word2: &str) -> usize {
         row1.clone_from_slice(&row2);
     }
 
-    row2[word2_len - 1]
+    row2[word2_len]
 }

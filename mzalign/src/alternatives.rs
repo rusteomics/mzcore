@@ -6,7 +6,7 @@ use mzcore::{
     chemistry::{AmbiguousMolecule, OutputMonoIsotopic},
     glycan::FullGlycan,
     quantities::{Multi, Tolerance, WithinTolerance},
-    sequence::{HasPeptidoform, Linear, Peptidoform},
+    sequence::{HasPeptidoform, Linear, Modification, Peptidoform, SequenceElement},
     system::f64::Mass,
 };
 
@@ -121,7 +121,7 @@ fn calculate_masses(p: &Peptidoform<Linear>) -> Vec<(Multi<Mass>, Multi<Mass>)> 
                     )
                     .0;
             }
-            if i == p.len() {
+            if i == p.len() - 1 {
                 masses *= p
                     .get_c_term_mass::<OutputMonoIsotopic>(
                         &[Peptidoform::default()],
@@ -140,4 +140,136 @@ fn calculate_masses(p: &Peptidoform<Linear>) -> Vec<(Multi<Mass>, Multi<Mass>)> 
             )
         })
         .collect()
+}
+
+/// Levenshtein distance is a metric calculating the number of edits that need to be made to get
+/// from sequence A to sequence B. It only considers insertions, deletions, and substitutions.
+/// The caller has to define when two sequence elements are considered identical as this depends on
+/// the application. For example two sequence elements could be identical only if everything is 100%
+/// identical or if the amino acid plus the modifications are the same formula or mass. The
+/// arguments to the call back are the sequence element on A with the list of terminal (N and/or C)
+/// modifications, and the same for sequence B, the list of terminal modifications is empty for any
+/// amino acid in the middle of the sequence.
+///
+/// ```rust
+/// use mzcore::{
+///     ontology::STATIC_ONTOLOGIES,
+///     prelude::*,
+///     quantities::{Tolerance, WithinTolerance},
+///     system::{Mass, dalton},
+/// };
+/// let seq = |s: &str| {
+///     Peptidoform::pro_forma(s, &STATIC_ONTOLOGIES)
+///         .unwrap()
+///         .0
+///         .into_linear()
+///         .unwrap()
+/// };
+/// let seq_a = seq("WGGDGFYAMDYL");
+/// let seq_b = seq("WNDGM[Oxidation]YMADYI");
+/// // Get the distance with a strict identity
+/// let distance = mzalign::alternatives::levenshtein(
+///     &seq_a,
+///     &seq_b,
+///     |(aa, ma), (ab, mb)| aa == ab && ma == mb,
+/// );
+/// assert_eq!(distance, 6); // G-N, ins G, F-M[oxidation], A-M, M-A, L-I
+/// // Get the distance with an identity based on the mass of the sequence element
+/// let distance = mzalign::alternatives::levenshtein(
+///     &seq_a,
+///     &seq_b,
+///     |(aa, ma), (ab, mb)| {
+///         Tolerance::new_absolute(Mass::new::<dalton>(
+///             0.1,
+///         ))
+///         .within(
+///             &(aa.monoisotopic_masses()
+///                 + ma.monoisotopic_mass()),
+///             &(ab.monoisotopic_masses()
+///                 + mb.monoisotopic_mass()),
+///         )
+///     },
+/// );
+/// assert_eq!(distance, 4);  // G-N, ins G, A-M, M-A
+/// ```
+pub fn levenshtein<A: HasPeptidoform<Linear>, B: HasPeptidoform<Linear>>(
+    seq_a: A,
+    seq_b: B,
+    are_identical: impl Fn(
+        (&SequenceElement<Linear>, &[Modification]),
+        (&SequenceElement<Linear>, &[Modification]),
+    ) -> bool,
+) -> u16 {
+    let sa = seq_a.cast_peptidoform();
+    let sb = seq_b.cast_peptidoform();
+
+    // This is the easiest case
+    if sa.is_empty() || sb.is_empty() {
+        return sa.len().max(sb.len()) as u16;
+    }
+
+    // If the peptide is length one and has both N terminal and C terminal modifications there still
+    // needs to be a slice of modifications with N and C combined.
+    let fallback_a = if sa.len() == 1 {
+        let mut r = sa.get_n_term().to_vec();
+        r.extend_from_slice(sa.get_c_term());
+        r
+    } else {
+        Vec::new()
+    };
+
+    let fallback_b = if sb.len() == 1 {
+        let mut r = sb.get_n_term().to_vec();
+        r.extend_from_slice(sb.get_c_term());
+        r
+    } else {
+        Vec::new()
+    };
+
+    // Set up the last two score rows from the full matrix to keep the memory size in check.
+    let mut row1 = (0_u16..).take(sb.len() + 1).collect::<Vec<_>>();
+    let mut row2 = vec![0_u16; sb.len() + 1];
+
+    for (index_a, seq_a) in sa.sequence().iter().enumerate() {
+        row2[0] = index_a as u16 + 1;
+
+        // Get the correct list of terminal modifications
+        let terminal_mods_a = if index_a == 0 && sa.len() == 1 {
+            &fallback_a
+        } else if index_a == 0 {
+            sa.get_n_term()
+        } else if index_a == sa.len() - 1 {
+            sa.get_c_term()
+        } else {
+            &[]
+        };
+
+        for (index_b, seq_b) in sb.sequence().iter().enumerate() {
+            // Get the correct list of terminal modifications
+            let terminal_mods_b = if index_b == 0 && sb.len() == 1 {
+                &fallback_b
+            } else if index_b == 0 {
+                sb.get_n_term()
+            } else if index_b == sb.len() - 1 {
+                sb.get_c_term()
+            } else {
+                &[]
+            };
+
+            // Calculate the score of all options and keep the lowest score
+            let del = row1[index_b + 1] + 1;
+            let ins = row2[index_b] + 1;
+            let sub = row1[index_b]
+                + u16::from(!are_identical(
+                    (seq_a, terminal_mods_a),
+                    (seq_b, terminal_mods_b),
+                ));
+
+            row2[index_b + 1] = del.min(ins).min(sub);
+        }
+
+        row1.clone_from_slice(&row2);
+    }
+
+    row2[sb.len()]
 }

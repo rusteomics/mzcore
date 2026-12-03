@@ -27,7 +27,7 @@ pub trait Space {
 
 /// The used amount of space broken down
 #[doc(hidden)]
-#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize)]
 pub struct UsedSpace {
     pub stack: usize,
     pub padding: usize,
