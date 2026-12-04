@@ -529,7 +529,7 @@ pub fn open_sea<const STEPS: u16>(
 }
 
 /// An alignment from the OpenSea algorithm
-#[derive(Debug, Clone, PartialEq, PartialOrd, Serialize, Deserialize)]
+#[derive(Clone, Debug, Deserialize, PartialEq, PartialOrd, Serialize)]
 pub struct OpenSeaAlignment {
     /// The steps of the alignment
     pub steps: Vec<OpenSeaStep>,
@@ -710,7 +710,7 @@ fn calculate_open_sea_masses(
 }
 
 /// A step in an OpenSea alignment
-#[derive(Debug, Clone, Copy, PartialEq, PartialOrd, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, PartialOrd, Serialize)]
 pub struct OpenSeaStep {
     /// How many mass steps where taken at sequence A
     pub step_a: u16,
@@ -723,7 +723,7 @@ pub struct OpenSeaStep {
 }
 
 /// The kinds of steps in an OpenSea alignment
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize)]
 pub enum OpenSeaKind {
     /// Mass match with one at A to one at B
     MatchOneToOne,
