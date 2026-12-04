@@ -262,3 +262,87 @@ pub fn levenshtein(
 
     row2[sb.len()]
 }
+
+/// This calculates the relative sequence distance as described by Pevtsov _et al._ [^1]. This is an
+/// extension on [`levenshtein`] that allows for local mistakes up to the given length as long as
+/// the masses match within the tolerance. Note that this algorithm only handles rotation and
+/// isobaric class errors if the number of amino acids in both side is the same. If any mass-based
+/// mistakes of different lengths are present the resulting edit distance is higher than the actual
+/// mass-based edit distance and how much higher depends on the location of the errors.
+///
+/// ```rust
+/// use mzcore::{
+///     ontology::STATIC_ONTOLOGIES,
+///     prelude::*,
+///     quantities::{Tolerance, WithinTolerance},
+///     system::{Mass, dalton},
+/// };
+/// let seq = |s: &str| {
+///     Peptidoform::pro_forma(s, &STATIC_ONTOLOGIES)
+///         .unwrap()
+///         .0
+///         .into_linear()
+///         .unwrap()
+/// };
+/// let seq_a = seq("WKDGFYAMDYL");
+/// let seq_b = seq("WNDGM[Oxidation]YMADYI");
+/// let (distance, relative) =
+///     mzalign::alternatives::relative_sequence_distance(
+///         &seq_a,
+///         &seq_b,
+///         2,
+///         Tolerance::new_absolute(Mass::new::<dalton>(
+///             0.1,
+///         )),
+///     );
+/// assert_eq!(distance, 1); // K-N
+/// assert!((relative - 1.0 / 11.0).abs() < 1e-6);
+/// // It fails to handle mass-mistakes of mismatched length
+/// let seq_a = seq("WGGDGFYAMDYL");
+/// let seq_b = seq("WNDGM[Oxidation]YMADYI");
+/// let (distance, relative) =
+///     mzalign::alternatives::relative_sequence_distance(
+///         &seq_a,
+///         &seq_b,
+///         2,
+///         Tolerance::new_absolute(Mass::new::<dalton>(
+///             0.1,
+///         )),
+///     );
+/// assert_eq!(distance, 4); // Less than straight up levenshtein (6) but more then expected (0)
+/// ```
+///
+/// [^1]: S. Pevtsov, I. Fedulova, H. Mirzaei, C. Buck, X. Zhang, Performance Evaluation of
+/// Existing De Novo Sequencing Algorithms, J. Proteome Res. 5 (2006) 3018–3028.
+/// [DOI: 10.1021/pr060222h](https://doi.org/10.1021/pr060222h)
+pub fn relative_sequence_distance(
+    seq_a: impl AsRef<Peptidoform<Linear>>,
+    seq_b: impl AsRef<Peptidoform<Linear>>,
+    maximal_length: u16,
+    mass_tolerance: Tolerance<Mass>,
+) -> (u16, f64) {
+    let seq_a = seq_a.as_ref();
+    let seq_b = seq_b.as_ref();
+    let mut sequence_distance = levenshtein(seq_a, seq_b, |a, b| a == b);
+    let length = seq_a.len().min(seq_b.len()) as u16;
+
+    for i in 1..length - maximal_length {
+        let Some(sa) = seq_a.sub_peptidoform(i as usize..(i + maximal_length) as usize) else {
+            continue;
+        };
+        let Some(sb) = seq_b.sub_peptidoform(i as usize..(i + maximal_length) as usize) else {
+            continue;
+        };
+        let local_distance = levenshtein(&sa, &sb, |a, b| a == b);
+        if local_distance > 0
+            && mass_tolerance.within(&sa.monoisotopic_masses(), &sb.monoisotopic_masses())
+        {
+            sequence_distance -= local_distance;
+        }
+    }
+
+    (
+        sequence_distance,
+        f64::from(sequence_distance) / seq_a.len().max(seq_b.len()) as f64,
+    )
+}
