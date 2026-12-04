@@ -518,3 +518,22 @@ pub trait AmbiguousMolecule {
             .collect()
     }
 }
+
+impl<T: AmbiguousMolecule> AmbiguousMolecule for &[T] {
+    fn calculate_masses_inner<Mode: MassOutputMode>(
+        &self,
+        sequence_index: SequencePosition,
+        peptidoform_index: usize,
+        peptidoform_ion_index: usize,
+    ) -> Multi<Mode::Output> {
+        let mut res = Multi::default();
+        for a in *self {
+            res *= a.calculate_masses_inner::<Mode>(
+                sequence_index,
+                peptidoform_index,
+                peptidoform_ion_index,
+            );
+        }
+        res
+    }
+}
