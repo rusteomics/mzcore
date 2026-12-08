@@ -2,6 +2,7 @@ mod pro_forma;
 mod psi_mod;
 #[macro_use]
 mod structure;
+mod chebi;
 mod formula;
 mod resid;
 mod search;
