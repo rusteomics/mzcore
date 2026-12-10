@@ -15,7 +15,7 @@ use mzcore::{
 };
 use serde::{Deserialize, Serialize};
 
-/// The number of amino acids that two sequences have in common.
+/// The number of amino acids that two sequences have in common calculated from the N-term.
 ///
 /// This algorithm calculates the amino acids that sequence B has in common with sequence A[^1][^2].
 /// The amino acid accuracy is the number of amino acids that have a prefix mass within the given
@@ -43,7 +43,7 @@ use serde::{Deserialize, Serialize};
 /// };
 /// let seq_a = seq("WGGDGFYAMDY");
 /// let seq_b = seq("WNDGM[Oxidation]YMADY");
-/// let common = mzalign::alternatives::common_amino_acids(
+/// let common = mzalign::alternatives::common_amino_acids_n_terminal(
 ///     &seq_a,
 ///     &seq_b,
 ///     Tolerance::new_absolute(Mass::new::<dalton>(0.5)),
@@ -74,7 +74,7 @@ use serde::{Deserialize, Serialize};
 /// [^3]: Pitzer, E.; Masselot, A.; Colinge, J. Assessing Peptide _de Novo_ Sequencing Algorithms
 /// Performance on Large and Diverse Data Sets. Proteomics 2007, 7 (17), 3051–3054.
 /// [DOI: 10.1002/pmic.200700224](https://doi.org/10.1002/pmic.200700224)
-pub fn common_amino_acids(
+pub fn common_amino_acids_n_terminal(
     seq_a: impl AsRef<Peptidoform<Linear>>,
     seq_b: impl AsRef<Peptidoform<Linear>>,
     prefix_tolerance: Tolerance<Mass>,
@@ -144,6 +144,148 @@ fn calculate_masses(p: &Peptidoform<Linear>) -> Vec<(Multi<Mass>, Multi<Mass>)> 
             (
                 prefix_masses.iter().map(mzcore::chemistry::MassOutput::mass).collect(),
                 masses.iter().map(mzcore::chemistry::MassOutput::mass).collect(),
+            )
+        })
+        .collect()
+}
+
+/// The number of amino acids that two sequences have in common from both termini.
+///
+/// This algorithm calculates the amino acids that sequence B has in common with sequence A.
+/// The amino acid accuracy is the number of amino acids that have a prefix mass or suffix mass
+/// within the given tolerance (the commonly used value is 0.5 Da) and match an amino acid in the
+/// reference sequence within the second tolerance (commonly 0.1 Da). This metric is a more complete
+/// formulation of the [`common_amino_acids_n_terminal`] that was originally proposed by the sources
+/// listed there. This more complete version has been widely used in training and benchmarking _de
+/// novo_ peptide sequencers. Two main metrics can be calculated based on this number, the homology
+/// and the accuracy. The homology is the number of common amino acids divided by the number of
+/// amino acids in sequence A, said otherwise how many of the predicted amino acids are correct. The
+/// accuracy is the number of common amino acids divided by the number of amino acids in sequence B,
+/// said otherwise how many of the predicted amino acids are accurate.
+///
+/// ```rust
+/// use mzcore::{
+///     ontology::STATIC_ONTOLOGIES,
+///     prelude::*,
+///     quantities::Tolerance,
+///     system::{Mass, dalton},
+/// };
+/// let seq = |s: &str| {
+///     Peptidoform::pro_forma(s, &STATIC_ONTOLOGIES)
+///         .unwrap()
+///         .0
+///         .into_linear()
+///         .unwrap()
+/// };
+/// let seq_a = seq("WGGDGFYAMDY");
+/// let seq_b = seq("WNDGM[Oxidation]YMADY");
+/// let common = mzalign::alternatives::common_amino_acids(
+///     &seq_a,
+///     &seq_b,
+///     Tolerance::new_absolute(Mass::new::<dalton>(0.5)),
+///     Tolerance::new_absolute(Mass::new::<dalton>(0.1)),
+/// );
+/// let homology = common as f64 / seq_a.len() as f64;
+/// let accuracy = common as f64 / seq_b.len() as f64;
+/// # dbg!((homology, accuracy));
+/// assert!((homology - 0.63636363).abs() < 1e-6);
+/// assert!((accuracy - 0.7).abs() < 1e-6);
+/// ```
+///
+/// Because mzcore allows full ProForma peptidoforms the logic has to be a bit more complex. An
+/// amino acid matches if the mass of the entire sequence element matches (so including
+/// modifications). Terminal modifications are counted as part of the respective amino acids. If
+/// there are multiple possible masses for a sequence position it counts as common if at least one
+/// match, so `B` would match with `D` and `N` and `[Oxidation]?M` matches with `M` and `F` (if
+/// modification of unknown position is placed on multiple locations of course). All masses are
+/// calculated as monoisotopic masses.
+pub fn common_amino_acids(
+    seq_a: impl AsRef<Peptidoform<Linear>>,
+    seq_b: impl AsRef<Peptidoform<Linear>>,
+    prefix_tolerance: Tolerance<Mass>,
+    amino_acid_tolerance: Tolerance<Mass>,
+) -> u16 {
+    let options_a = calculate_masses_both(seq_a.as_ref());
+    let options_b = calculate_masses_both(seq_b.as_ref());
+    let mut common = 0;
+    for (prefix_b, seq_b, suffix_b) in options_b {
+        if options_a.iter().any(|(prefix_a, seq_a, suffix_a)| {
+            (prefix_tolerance.within(prefix_a, &prefix_b)
+                || prefix_tolerance.within(suffix_a, &suffix_b))
+                && amino_acid_tolerance.within(seq_a, &seq_b)
+        }) {
+            common += 1;
+        }
+    }
+    common
+}
+
+fn calculate_masses_both(p: &Peptidoform<Linear>) -> Vec<(Multi<Mass>, Multi<Mass>, Multi<Mass>)> {
+    p.sequence()
+        .iter()
+        .enumerate()
+        .map(|(i, aa)| {
+            let prefix_masses = p
+                .all_masses::<OutputMonoIsotopic>(
+                    ..i,
+                    ..i,
+                    &(Multi::default(), HashMap::new()),
+                    &[Peptidoform::default()],
+                    &[0],
+                    &mut Vec::new(),
+                    false,
+                    0,
+                    0,
+                    &FullGlycan {},
+                )
+                .0;
+
+            let suffix_masses = p
+                .all_masses::<OutputMonoIsotopic>(
+                    i + 1..,
+                    i + 1..,
+                    &(Multi::default(), HashMap::new()),
+                    &[Peptidoform::default()],
+                    &[0],
+                    &mut Vec::new(),
+                    false,
+                    0,
+                    0,
+                    &FullGlycan {},
+                )
+                .0;
+
+            let mut masses = aa.calculate_masses::<OutputMonoIsotopic>();
+            if i == 0 {
+                masses *= p
+                    .get_n_term_mass::<OutputMonoIsotopic>(
+                        &[Peptidoform::default()],
+                        &[0],
+                        &mut Vec::new(),
+                        false,
+                        0,
+                        0,
+                        &FullGlycan {},
+                    )
+                    .0;
+            }
+            if i == p.len() - 1 {
+                masses *= p
+                    .get_c_term_mass::<OutputMonoIsotopic>(
+                        &[Peptidoform::default()],
+                        &[0],
+                        &mut Vec::new(),
+                        false,
+                        0,
+                        0,
+                        &FullGlycan {},
+                    )
+                    .0;
+            }
+            (
+                prefix_masses.iter().map(mzcore::chemistry::MassOutput::mass).collect(),
+                masses.iter().map(mzcore::chemistry::MassOutput::mass).collect(),
+                suffix_masses.iter().map(mzcore::chemistry::MassOutput::mass).collect(),
             )
         })
         .collect()
