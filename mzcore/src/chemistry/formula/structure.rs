@@ -584,6 +584,20 @@ impl MolecularFormula {
         })
     }
 
+    /// Do checked multiplication to handle overflows gracefully
+    pub fn checked_mul_u8(&self, rhs: u8) -> Option<Self> {
+        Some(Self {
+            additional_mass: self.additional_mass * f64::from(rhs),
+            elements: self
+                .elements
+                .iter()
+                .copied()
+                .map(|part| Some((part.0, part.1, part.2.checked_mul(i32::from(rhs))?)))
+                .collect::<Option<_>>()?,
+            labels: self.labels.clone(),
+        })
+    }
+
     /// Do checked add to handle overflows gracefully
     pub fn checked_add(mut self, rhs: &Self) -> Option<Self> {
         self.ref_mut_checked_add(rhs).map(|()| self)
