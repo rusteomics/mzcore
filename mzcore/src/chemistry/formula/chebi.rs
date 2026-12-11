@@ -51,7 +51,7 @@ impl MolecularFormula {
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize)]
-struct GeneralisedMolecularFormula {
+pub struct GeneralisedMolecularFormula {
     /// All the separate molecules, first the prefix factor, then the main formula, then the sub
     /// formula (in round brackets) with the postfix factor
     molecules: Vec<(
@@ -65,14 +65,14 @@ struct GeneralisedMolecularFormula {
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize)]
-enum GeneralisedMolecularFormulaElement {
+pub enum GeneralisedMolecularFormulaElement {
     Defined(Element, Option<NonZeroU16>),
     R,
     X,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize)]
-enum GeneralisedMolecularFormulaFactor {
+pub enum GeneralisedMolecularFormulaFactor {
     /// This submolecule exists exactly this amount of times
     Defined(u8),
     /// A variable amount of this molecule with possibly a minimum occurance, otherwise the mimimum

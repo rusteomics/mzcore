@@ -11,6 +11,7 @@ mod structural_formula;
 mod unimod;
 mod xlmod;
 
+pub use chebi::*;
 pub use search::*;
 pub use structural_formula::*;
 pub use structure::*;
