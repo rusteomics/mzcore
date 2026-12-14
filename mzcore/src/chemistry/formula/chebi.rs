@@ -67,8 +67,17 @@ pub struct GeneralisedMolecularFormula {
 #[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize)]
 pub enum GeneralisedMolecularFormulaElement {
     Defined(Element, Option<NonZeroU16>),
-    R,
-    X,
+    AnyGroup,
+    AnyHalogen,
+}
+
+impl GeneralisedMolecularFormulaElement {
+    pub fn len(self) -> usize {
+        match self {
+            Self::AnyGroup | Self::AnyHalogen => 1,
+            Self::Defined(symbol, _) => symbol.symbol().len(),
+        }
+    }
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize)]
@@ -350,71 +359,70 @@ fn parse_subformula<'a>(
     if (index..end).is_empty() || index >= end {
         return Err(BoxedError::new(
             BasicKind::Error,
-            "Invalid ProForma molecular formula",
+            "Invalid ChEBI molecular formula",
             "The formula is empty",
             base_context.clone().add_highlight((0, range)),
         ));
     }
 
-    let mut element = None;
+    let mut element: Option<GeneralisedMolecularFormulaElement> = None;
     let bytes = value.as_bytes();
     let mut result = Vec::default();
     'main_parse_loop: while index < end {
         match (bytes[index], element) {
             (b'[', _) => {
-                // Skip the open square bracket and leading spaces
-                index += 1 + bytes[index + 1..].iter().take_while(|b| **b == b' ').count();
+                // Skip the open square bracket
+                index += 1;
                 let len = bytes.iter().skip(index).position(|c| *c == b']').ok_or_else(|| {
                     BoxedError::new(
                         BasicKind::Error,
-                        "Invalid ProForma molecular formula",
+                        "Invalid ChEBI molecular formula",
                         "No closing square bracket found",
                         base_context.clone().add_highlight((0, index, 1)),
                     )
                 })?;
                 let isotope = bytes.iter().skip(index).take_while(|c| c.is_ascii_digit()).count();
-                let ws1 = bytes[index + isotope..].iter().take_while(|b| **b == b' ').count();
                 let ele = bytes
                     .iter()
-                    .skip(index + isotope + ws1)
+                    .skip(index + isotope)
                     .take_while(|c| c.is_ascii_alphabetic())
                     .count();
 
+                let mut local_element = None;
                 for possible in ELEMENT_PARSE_LIST {
-                    if &value[index + isotope + ws1..index + isotope + ws1 + ele] == possible.0 {
-                        element = Some(possible.1);
+                    if &value[index + isotope..index + isotope + ele] == possible.0 {
+                        local_element = Some(possible.1);
                         break;
                     }
                 }
-                if let Some(parsed_element) = element {
-                    let ws2 = bytes[index + isotope + ws1 + ele..]
-                        .iter()
-                        .take_while(|c| **c == b' ')
-                        .count();
-                    let num_len = bytes[index + isotope + ws1 + ele + ws2..]
+                if let Some(parsed_element) = local_element {
+                    let num_len = bytes[index + isotope + ele..]
                         .iter()
                         .take_while(|c| **c == b'-' || **c == b'+' || c.is_ascii_digit())
                         .count();
-                    let num = value[index + isotope + ws1 + ele + ws2
-                        ..index + isotope + ws1 + ele + ws2 + num_len]
-                        .parse::<i32>()
-                        .map_err(|err| {
-                            BoxedError::new(
-                                BasicKind::Error,
-                                "Invalid ProForma molecular formula",
-                                format!("The element number {}", explain_number_error(&err)),
-                                base_context.clone().add_highlight((
-                                    0,
-                                    index + isotope + ws1 + ele + ws2,
-                                    num_len,
-                                )),
-                            )
-                        })?;
+                    let num = if num_len == 0 {
+                        1
+                    } else {
+                        value[index + isotope + ele..index + isotope + ele + num_len]
+                            .parse::<i32>()
+                            .map_err(|err| {
+                                BoxedError::new(
+                                    BasicKind::Error,
+                                    "Invalid ChEBI molecular formula",
+                                    format!("The element number {}", explain_number_error(&err)),
+                                    base_context.clone().add_highlight((
+                                        0,
+                                        index + isotope + ele,
+                                        num_len,
+                                    )),
+                                )
+                            })?
+                    };
                     let isotope =
                         value[index..index + isotope].parse::<NonZeroU16>().map_err(|err| {
                             BoxedError::new(
                                 BasicKind::Error,
-                                "Invalid ProForma molecular formula",
+                                "Invalid ChEBI molecular formula",
                                 format!("The isotope number {}", explain_number_error(&err)),
                                 base_context.clone().add_highlight((0, index, isotope)),
                             )
@@ -432,7 +440,7 @@ fn parse_subformula<'a>(
                     ) {
                         return Err(BoxedError::new(
                             BasicKind::Error,
-                            "Invalid ProForma molecular formula",
+                            "Invalid ChEBI molecular formula",
                             err.reason(),
                             base_context.clone().add_highlight((0, index, len)),
                         ));
@@ -442,7 +450,7 @@ fn parse_subformula<'a>(
                 } else {
                     return Err(BoxedError::new(
                         BasicKind::Error,
-                        "Invalid ProForma molecular formula",
+                        "Invalid ChEBI molecular formula",
                         "Invalid element",
                         base_context.clone().add_highlight((0, index + isotope, ele)),
                     ));
@@ -457,27 +465,20 @@ fn parse_subformula<'a>(
                 let num = value[index..index + length].parse::<i32>().map_err(|err| {
                     BoxedError::new(
                         BasicKind::Error,
-                        "Invalid ProForma molecular formula",
+                        "Invalid ChEBI molecular formula",
                         format!("The element number {}", explain_number_error(&err)),
                         base_context.clone().add_highlight((0, index, length)),
                     )
                 })?;
 
                 if num != 0
-                    && let Err(err) = add_to_general_formula(
-                        &mut result,
-                        (GeneralisedMolecularFormulaElement::Defined(ele, None), num),
-                    )
+                    && let Err(err) = add_to_general_formula(&mut result, (ele, num))
                 {
                     return Err(BoxedError::new(
                         BasicKind::Error,
-                        "Invalid ProForma molecular formula",
+                        "Invalid ChEBI molecular formula",
                         err.reason(),
-                        base_context.clone().add_highlight((
-                            0,
-                            index - ele.symbol().len(),
-                            ele.symbol().len(),
-                        )),
+                        base_context.clone().add_highlight((0, index - ele.len(), ele.len())),
                     ));
                 }
                 element = None;
@@ -486,22 +487,16 @@ fn parse_subformula<'a>(
             (b' ' | b'\t', _) => index += 1,
             (c @ (b'(' | b')' | b'.'), _) => {
                 if let Some(element) = element
-                    && let Err(err) = add_to_general_formula(
-                        &mut result,
-                        (
-                            GeneralisedMolecularFormulaElement::Defined(element, None),
-                            1,
-                        ),
-                    )
+                    && let Err(err) = add_to_general_formula(&mut result, (element, 1))
                 {
                     return Err(BoxedError::new(
                         BasicKind::Error,
-                        "Invalid ProForma molecular formula",
+                        "Invalid ChEBI molecular formula",
                         err.reason(),
                         base_context.clone().add_highlight((
                             0,
-                            index - element.symbol().len(),
-                            element.symbol().len(),
+                            index - element.len(),
+                            element.len(),
                         )),
                     ));
                 }
@@ -518,64 +513,72 @@ fn parse_subformula<'a>(
             }
             _ => {
                 if let Some(element) = element
-                    && let Err(err) = add_to_general_formula(
-                        &mut result,
-                        (
-                            GeneralisedMolecularFormulaElement::Defined(element, None),
-                            1,
-                        ),
-                    )
+                    && let Err(err) = add_to_general_formula(&mut result, (element, 1))
                 {
                     return Err(BoxedError::new(
                         BasicKind::Error,
-                        "Invalid ProForma molecular formula",
+                        "Invalid ChEBI molecular formula",
                         err.reason(),
                         base_context.clone().add_highlight((
                             0,
-                            index - element.symbol().len(),
-                            element.symbol().len(),
+                            index - element.len(),
+                            element.len(),
                         )),
                     ));
                 }
                 let element_text: String = value[index..].chars().take(2).collect::<String>();
                 for possible in ELEMENT_PARSE_LIST {
                     if element_text.starts_with(possible.0) {
-                        element = Some(possible.1);
+                        element = Some(GeneralisedMolecularFormulaElement::Defined(
+                            possible.1, None,
+                        ));
                         index += possible.0.len();
                         continue 'main_parse_loop;
                     }
                 }
-                return Err(BoxedError::new(
-                    BasicKind::Error,
-                    "Invalid ProForma molecular formula",
-                    "Not a valid character in formula",
-                    base_context.clone().add_highlight((
-                        0,
-                        index,
-                        value[index..].chars().next().map(char::len_utf8).unwrap_or_default(),
-                    )),
-                ));
+                if element_text.starts_with('X') {
+                    element = Some(GeneralisedMolecularFormulaElement::AnyHalogen);
+                    index += 1;
+                } else if element_text.starts_with('R') || element_text.starts_with('A') {
+                    element = Some(GeneralisedMolecularFormulaElement::AnyGroup);
+                    index += 1;
+                } else if element_text.starts_with('D') {
+                    element = Some(GeneralisedMolecularFormulaElement::Defined(
+                        Element::H,
+                        Some(NonZeroU16::new(2).unwrap()),
+                    ));
+                    index += 1;
+                } else if element_text.starts_with('T') {
+                    element = Some(GeneralisedMolecularFormulaElement::Defined(
+                        Element::H,
+                        Some(NonZeroU16::new(3).unwrap()),
+                    ));
+                    index += 1;
+                } else {
+                    return Err(BoxedError::new(
+                        BasicKind::Error,
+                        "Invalid ChEBI molecular formula",
+                        "Not a valid character in formula",
+                        base_context.clone().add_highlight((
+                            0,
+                            index,
+                            value[index..].chars().next().map(char::len_utf8).unwrap_or_default(),
+                        )),
+                    ));
+                }
             }
         }
     }
     if let Some(element) = element
-        && let Err(err) = add_to_general_formula(
-            &mut result,
-            (
-                GeneralisedMolecularFormulaElement::Defined(element, None),
-                1,
-            ),
-        )
+        && let Err(err) = add_to_general_formula(&mut result, (element, 1))
     {
         return Err(BoxedError::new(
             BasicKind::Error,
-            "Invalid ProForma molecular formula",
+            "Invalid ChEBI molecular formula",
             err.reason(),
-            base_context.clone().add_highlight((
-                0,
-                index - element.symbol().len(),
-                element.symbol().len(),
-            )),
+            base_context
+                .clone()
+                .add_highlight((0, index - element.len(), element.len())),
         ));
     }
     // Simplify
@@ -584,7 +587,7 @@ fn parse_subformula<'a>(
     if result.is_empty() {
         Err(BoxedError::new(
             BasicKind::Error,
-            "Invalid ProForma molecular formula",
+            "Invalid ChEBI molecular formula",
             "The formula is empty",
             base_context.clone().add_highlight((0, range)),
         ))
