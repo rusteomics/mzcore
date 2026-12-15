@@ -69,12 +69,15 @@ pub enum GeneralisedMolecularFormulaElement {
     Defined(Element, Option<NonZeroU16>),
     AnyGroup,
     AnyHalogen,
+    AcidOrAnion,
+    Muonium,
 }
 
 impl GeneralisedMolecularFormulaElement {
     pub fn len(self) -> usize {
         match self {
-            Self::AnyGroup | Self::AnyHalogen => 1,
+            Self::AnyGroup | Self::AnyHalogen | Self::AcidOrAnion => 1,
+            Self::Muonium => 2,
             Self::Defined(symbol, _) => symbol.symbol().len(),
         }
     }
@@ -257,7 +260,26 @@ impl GeneralisedMolecularFormula {
                             bytes[index..].iter().take_while(|b| b.is_ascii_lowercase()).count();
                         let var = value[index..index + len].into();
                         index += len;
-                        GeneralisedMolecularFormulaFactor::Variable(var, None)
+                        if bytes.get(index).copied() == Some(b'-') {
+                            index += 1;
+                            let len =
+                                bytes[index..].iter().take_while(|b| b.is_ascii_digit()).count();
+                            let num2 = value[index..index + len].parse::<u8>().map_err(|err| {
+                                BoxedError::new(
+                                    BasicKind::Error,
+                                    "Invalid ChEBI generalised molecular formula",
+                                    format!(
+                                        "The suffix factor number {}",
+                                        explain_number_error(&err)
+                                    ),
+                                    base_context.clone().add_highlight((0, index, len)),
+                                )
+                            })?;
+                            index += len;
+                            GeneralisedMolecularFormulaFactor::Variable(var, Some(num2))
+                        } else {
+                            GeneralisedMolecularFormulaFactor::Variable(var, None)
+                        }
                     } else {
                         GeneralisedMolecularFormulaFactor::Defined(1)
                     };
@@ -539,9 +561,15 @@ fn parse_subformula<'a>(
                 if element_text.starts_with('X') {
                     element = Some(GeneralisedMolecularFormulaElement::AnyHalogen);
                     index += 1;
-                } else if element_text.starts_with('R') || element_text.starts_with('A') {
+                } else if element_text.starts_with('R') {
                     element = Some(GeneralisedMolecularFormulaElement::AnyGroup);
                     index += 1;
+                } else if element_text.starts_with('A') {
+                    element = Some(GeneralisedMolecularFormulaElement::AcidOrAnion);
+                    index += 1;
+                } else if element_text.starts_with("Mu") {
+                    element = Some(GeneralisedMolecularFormulaElement::Muonium);
+                    index += 2;
                 } else if element_text.starts_with('D') {
                     element = Some(GeneralisedMolecularFormulaElement::Defined(
                         Element::H,
