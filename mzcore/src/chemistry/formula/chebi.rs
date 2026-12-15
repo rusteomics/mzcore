@@ -9,9 +9,11 @@ use crate::{
 };
 
 impl MolecularFormula {
-    /// Parse a molecular formula from a chebi formula.
+    /// Parse a molecular formula from a ChEBI generalised emperical formula. This first parses the
+    /// formula into a [`GeneralisedMolecularFormula`] and then gets the simplest molecular formula
+    /// from that (see [`GeneralisedMolecularFormula::formula`]).
     /// # Errors
-    /// If the formula is not valid according to the chebi molecular formula format, with some
+    /// If the formula is not valid according to the ChEBI molecular formula format, with some
     /// help on what is going wrong.
     /// ```rust
     /// use mzcore::prelude::*;
@@ -28,6 +30,9 @@ impl MolecularFormula {
         Self::chebi_inner(&Context::default().lines(0, value), value, 0..value.len())
     }
 
+    /// Parse a molecular formula from a ChEBI generalised emperical formula while allowing to
+    /// provide as much metainformation about the parsing as possible to be easy to integrate into
+    /// other parsers.
     pub fn chebi_inner<'a>(
         base_context: &Context<'a>,
         value: &'a str,
@@ -50,30 +55,40 @@ impl MolecularFormula {
     }
 }
 
+/// A generalised molecular formula. These can contain multiple molecules, repeating groups, and
+/// special elements (A/X/R/Mu).
 #[derive(Clone, Debug, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize)]
 pub struct GeneralisedMolecularFormula {
     /// All the separate molecules, first the prefix factor, then the main formula, then the sub
     /// formula (in round brackets) with the postfix factor
-    molecules: Vec<(
-        GeneralisedMolecularFormulaFactor,
+    pub molecules: Vec<(
+        GeneralisedMolecularFormulaPrefixFactor,
         Vec<(GeneralisedMolecularFormulaElement, i32)>,
         Option<(
             Vec<(GeneralisedMolecularFormulaElement, i32)>,
-            GeneralisedMolecularFormulaFactor,
+            GeneralisedMolecularFormulaSuffixFactor,
         )>,
     )>,
 }
 
+/// An element in a generalised moelcular formula. This can be either a know element (or isotope) or
+/// one of the special elements (A/R/X/Mu) in these formulas.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize)]
 pub enum GeneralisedMolecularFormulaElement {
+    /// A defined element, optionally with a defined isotope and otherwise the natural distribution
     Defined(Element, Option<NonZeroU16>),
+    /// Any group, indicated with `R`
     AnyGroup,
+    /// Any halogen, indicated with `X`
     AnyHalogen,
+    /// Any deprotenated acid or anion, indicated with `A`
     AcidOrAnion,
+    /// A Muonium, indicated with `Mu`
     Muonium,
 }
 
 impl GeneralisedMolecularFormulaElement {
+    /// Get the number of characters that the symbol for this element uses
     pub fn len(self) -> usize {
         match self {
             Self::AnyGroup | Self::AnyHalogen | Self::AcidOrAnion => 1,
@@ -83,8 +98,29 @@ impl GeneralisedMolecularFormulaElement {
     }
 }
 
+/// A factor in a generalised molecular formula
 #[derive(Clone, Debug, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize)]
-pub enum GeneralisedMolecularFormulaFactor {
+pub enum GeneralisedMolecularFormulaPrefixFactor {
+    /// This submolecule exists exactly this amount of times
+    Defined(u8),
+    /// A variable amount of this molecule
+    Variable(Box<str>),
+}
+
+impl GeneralisedMolecularFormulaPrefixFactor {
+    /// Get the minimum value for this factor
+    fn minimum(&self) -> u8 {
+        match self {
+            Self::Defined(i) => *i,
+            Self::Variable(_) => 1,
+        }
+    }
+}
+
+/// A factor in a generalised molecular formula
+#[derive(Clone, Debug, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize)]
+#[allow(variant_size_differences)]
+pub enum GeneralisedMolecularFormulaSuffixFactor {
     /// This submolecule exists exactly this amount of times
     Defined(u8),
     /// A variable amount of this molecule with possibly a minimum occurance, otherwise the mimimum
@@ -94,7 +130,7 @@ pub enum GeneralisedMolecularFormulaFactor {
     Range(u8, u8),
 }
 
-impl GeneralisedMolecularFormulaFactor {
+impl GeneralisedMolecularFormulaSuffixFactor {
     /// Get the minimum value for this factor
     fn minimum(&self) -> u8 {
         match self {
@@ -109,7 +145,7 @@ impl GeneralisedMolecularFormulaFactor {
 impl GeneralisedMolecularFormula {
     /// This finds the smallest possible mass for this general formula, so all variables are assumed
     /// to be 1 or their minimum if a different minimum is given. This adds all molecules together.
-    /// This add nothing for undefined elements R/X.
+    /// This add nothing for undefined elements R/X/A and nothing for a Muonium.
     pub fn formula(&self) -> Result<MolecularFormula, MolecularFormulaError> {
         let mut res = MolecularFormula::default();
         for mol in &self.molecules {
@@ -138,13 +174,13 @@ impl GeneralisedMolecularFormula {
         Ok(res)
     }
 
-    /// This parses a substring of the given string as a chebi molecular formula definition.
+    /// This parses a substring of the given string as a ChEBI molecular formula definition.
     /// Additionally, this allows passing a base context to allow to set the line index and source
     /// and other properties. Note that the base context is assumed to contain the full line at
     /// line index 0.
     ///
     /// # Errors
-    /// It fails when the string is not a valid chebi molecular formula string.
+    /// It fails when the string is not a valid ChEBI molecular formula string.
     pub fn chebi_inner<'a>(
         base_context: &Context<'a>,
         value: &'a str,
@@ -191,14 +227,14 @@ impl GeneralisedMolecularFormula {
                     )
                 })?;
                 index += len;
-                GeneralisedMolecularFormulaFactor::Defined(num)
+                GeneralisedMolecularFormulaPrefixFactor::Defined(num)
             } else if bytes.get(index).is_some_and(|v| v.is_ascii_lowercase()) {
                 let len = bytes[index..].iter().take_while(|b| b.is_ascii_lowercase()).count();
                 let var = value[index..index + len].into();
                 index += len;
-                GeneralisedMolecularFormulaFactor::Variable(var, None)
+                GeneralisedMolecularFormulaPrefixFactor::Variable(var)
             } else {
-                GeneralisedMolecularFormulaFactor::Defined(1)
+                GeneralisedMolecularFormulaPrefixFactor::Defined(1)
             };
             let sub = parse_subformula(base_context, value, index..end)?;
             index = sub.0;
@@ -251,9 +287,9 @@ impl GeneralisedMolecularFormula {
                                 )
                             })?;
                             index += len;
-                            GeneralisedMolecularFormulaFactor::Range(num, num2)
+                            GeneralisedMolecularFormulaSuffixFactor::Range(num, num2)
                         } else {
-                            GeneralisedMolecularFormulaFactor::Defined(num)
+                            GeneralisedMolecularFormulaSuffixFactor::Defined(num)
                         }
                     } else if bytes.get(index).is_some_and(|v| v.is_ascii_lowercase()) {
                         let len =
@@ -276,12 +312,12 @@ impl GeneralisedMolecularFormula {
                                 )
                             })?;
                             index += len;
-                            GeneralisedMolecularFormulaFactor::Variable(var, Some(num2))
+                            GeneralisedMolecularFormulaSuffixFactor::Variable(var, Some(num2))
                         } else {
-                            GeneralisedMolecularFormulaFactor::Variable(var, None)
+                            GeneralisedMolecularFormulaSuffixFactor::Variable(var, None)
                         }
                     } else {
-                        GeneralisedMolecularFormulaFactor::Defined(1)
+                        GeneralisedMolecularFormulaSuffixFactor::Defined(1)
                     };
                     molecules.push((start_factor, sub.2, Some((additional.2, end_factor))));
                 }

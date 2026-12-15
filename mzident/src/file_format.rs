@@ -308,9 +308,8 @@ impl mzcore::space::Space for KnownFileFormat {
         (mzcore::space::UsedSpace::stack(1)
             + match self {
                 #[cfg(feature = "mzannotate")]
-                Self::AnnotatedSpectrum | Self::Fasta | Self::MzTab => {
-                    mzcore::space::UsedSpace::default()
-                }
+                Self::AnnotatedSpectrum => mzcore::space::UsedSpace::default(),
+                Self::Fasta | Self::MzTab => mzcore::space::UsedSpace::default(),
                 Self::BasicCSV(_)
                 | Self::DeepNovoFamily(_)
                 | Self::InstaNovo(_)

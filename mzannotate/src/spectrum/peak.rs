@@ -270,10 +270,14 @@ impl<A> mzdata::prelude::BuildArrayMapFrom for AnnotatedPeak<A> {
             let inten: f32 = p.intensity();
 
             let raw_bytes: [u8; size_of::<f64>()] = mz.to_le_bytes();
-            mz_array.data.extend_from_slice(&raw_bytes);
+            let mut d = mz_array.data().to_vec();
+            d.extend_from_slice(&raw_bytes);
+            let _r = mz_array.set_data(d, mz_array.compression);
 
             let raw_bytes: [u8; size_of::<f32>()] = inten.to_le_bytes();
-            intensity_array.data.extend_from_slice(&raw_bytes);
+            let mut d = intensity_array.data().to_vec();
+            d.extend_from_slice(&raw_bytes);
+            let _r = intensity_array.set_data(d, intensity_array.compression);
         }
 
         arrays.add(mz_array);

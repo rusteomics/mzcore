@@ -35,7 +35,7 @@ mzcore = {path = "mzcore", version = "0.2.0" }
 mzannotate = {path = "mzannotate", version = "0.2.0" }
 imgt = {path = "imgt", version = "0.2.0" }
 
-afl = ">0.15, <=0.18"
+afl = ">0.15, <=0.19"
 arbitrary = "1.4"
 base64 = ">0.15, <=0.23"
 bincode = { version = "2.0", features = ["serde"] }
@@ -45,8 +45,8 @@ context_error = { version = "0.3.0", features = ["serde"] }
 directories = "6.0"
 flate2 = "1.0"
 indexmap = "2.11"
-itertools = ">0.12, <=0.15"
-mzdata = { version = ">0.59, <=0.68", default-features = false, features = ["nalgebra"] }
+itertools = ">0.12, <=0.16"
+mzdata = { version = ">0.69, <=0.70", default-features = false, features = ["nalgebra"] }
 num-traits = ">0.2.15, <=0.2"
 ndarray = "0.17"
 ordered-float = { version = "5.0", features = ["serde"] }

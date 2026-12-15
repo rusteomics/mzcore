@@ -339,7 +339,8 @@ pub(crate) const fn to_mzcv_cv(
         mzdata::params::ControlledVocabulary::NCIT => mzcv::ControlledVocabulary::NCIT,
         mzdata::params::ControlledVocabulary::BTO => mzcv::ControlledVocabulary::BTO,
         mzdata::params::ControlledVocabulary::PRIDE => mzcv::ControlledVocabulary::PRIDE,
-        mzdata::params::ControlledVocabulary::Unknown => mzcv::ControlledVocabulary::Unknown,
+        _ => mzcv::ControlledVocabulary::Unknown, /* TODO: IMS is listed but only with the imzml
+                                                   * feature on mzdata */
     }
 }
 
