@@ -151,6 +151,20 @@ impl MolecularFormula {
         'main_parse_loop: while index < end {
             match (bytes[index], element) {
                 (b'[', _) => {
+                    if let Some(element) = element
+                        && let Err(err) = Self::add(&mut result, (element, None, 1))
+                    {
+                        return Err(BoxedError::new(
+                            BasicKind::Error,
+                            "Invalid ProForma molecular formula",
+                            err.reason(),
+                            base_context.clone().add_highlight((
+                                0,
+                                index - element.symbol().len(),
+                                element.symbol().len(),
+                            )),
+                        ));
+                    }
                     // Skip the open square bracket and leading spaces
                     index += 1 + bytes[index + 1..].iter().take_while(|b| **b == b' ').count();
                     let len =
@@ -368,4 +382,13 @@ fn fuzz() {
     let _a = MolecularFormula::pro_forma::<true, true>("+Wv:z-,33U");
     assert!(MolecularFormula::pro_forma::<true, false>("").is_err());
     assert!(MolecularFormula::pro_forma::<true, false>("f{}").is_err());
+}
+
+#[test]
+#[allow(clippy::missing_panics_doc)]
+fn parsing_tricky_cases() {
+    assert_eq!(
+        MolecularFormula::pro_forma::<true, true>("C[11C1]H2").unwrap(),
+        crate::molecular_formula!(C 1 [11 C 1] H 2)
+    );
 }

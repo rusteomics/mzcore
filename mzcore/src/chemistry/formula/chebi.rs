@@ -393,6 +393,20 @@ fn parse_subformula<'a>(
     'main_parse_loop: while index < end {
         match (bytes[index], element) {
             (b'[', _) => {
+                if let Some(element) = element
+                    && let Err(err) = add_to_general_formula(&mut result, (element, 1))
+                {
+                    return Err(BoxedError::new(
+                        BasicKind::Error,
+                        "Invalid ChEBI molecular formula",
+                        err.reason(),
+                        base_context.clone().add_highlight((
+                            0,
+                            index - element.len(),
+                            element.len(),
+                        )),
+                    ));
+                }
                 // Skip the open square bracket
                 index += 1;
                 let len = bytes.iter().skip(index).position(|c| *c == b']').ok_or_else(|| {
@@ -621,5 +635,66 @@ fn parse_subformula<'a>(
         ))
     } else {
         Ok((index, StopReason::EndOfSlice, result))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::chemistry::MolecularFormula;
+
+    #[test]
+    fn chebi() {
+        assert_eq!(
+            MolecularFormula::chebi("C[11C]H4O2").unwrap(),
+            molecular_formula!(C 1 [11 C 1] H 4 O 2)
+        );
+        assert_eq!(
+            MolecularFormula::chebi("(C6H10O5)n-1.C10H16N2O7").unwrap(),
+            molecular_formula!(C 16 H 26 N 2 O 12)
+        );
+        assert_eq!(
+            MolecularFormula::chebi("(C6H12N2O)1-7.C13H22N6O7").unwrap(),
+            molecular_formula!(C 19 H 34 N 8 O 8)
+        );
+        assert_eq!(
+            MolecularFormula::chebi("(S)n.S2").unwrap(),
+            molecular_formula!(S 3)
+        );
+        assert_eq!(
+            MolecularFormula::chebi("2(C10H16O8)n.(C15H24O12)n.(C5H8O4)n").unwrap(),
+            molecular_formula!(C 40 H 64 O 32)
+        );
+        assert_eq!(
+            MolecularFormula::chebi("2C2H3O2.Co").unwrap(),
+            molecular_formula!(C 4 H 6 O 4 Co 1)
+        );
+        assert_eq!(
+            MolecularFormula::chebi("2Fe.3S").unwrap(),
+            molecular_formula!(Fe 2 S 3)
+        );
+        assert_eq!(
+            MolecularFormula::chebi("C10H12BrN3.H2O4S.C10H12BrN3").unwrap(),
+            molecular_formula!(C 20 H 26 N 6 Br 2 O 4 S 1)
+        );
+        assert_eq!(
+            MolecularFormula::chebi("C13H18NO12PR4(C5H8O6PR)n").unwrap(),
+            molecular_formula!(C 18 H 26 N 1 O 18 P 2)
+        );
+        assert_eq!(
+            MolecularFormula::chebi("C22[11C]H21Cl2N5O2").unwrap(),
+            molecular_formula!(C 22 [11 C 1] H 21 Cl 2 N 5 O 2)
+        );
+        assert_eq!(
+            MolecularFormula::chebi("SiO2.nH2O").unwrap(),
+            molecular_formula!(Si 1 O 3 H 2)
+        );
+        assert_eq!(
+            MolecularFormula::chebi("RX").unwrap(),
+            MolecularFormula::default()
+        );
+        assert_eq!(
+            MolecularFormula::chebi("(C6H10O5)n-2.C12H22O11").unwrap(),
+            molecular_formula!(C 24 H 42 O 21)
+        );
     }
 }
