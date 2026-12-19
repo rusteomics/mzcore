@@ -96,16 +96,35 @@ impl StructuralFormula {
 
     /// Get the composition of this structure. It returns `None` if any isotope is invalid. Any
     /// unknown elements are ignored.
+    /// ```rust
+    /// # fn main() {
+    /// use mzcore::{molecular_formula, chemistry::{StructuralFormula}};
+    /// // Multiple molecules are concatenated, and charge is taken into account (cancels out here though)
+    /// let smiles = StructuralFormula::from_smiles("[NH4+].[NH4+].[O-]S(=O)(=O)[S-]").unwrap();
+    /// assert_eq!(smiles.composition(), Some(molecular_formula!(H 8 N 2 O 3 S 2)));
+    ///
+    /// // Unknown residues are ignored
+    /// let smiles = StructuralFormula::from_smiles("*N[C@H](C(*)=O)[C@@H](O)c1c[nH]c2ccccc12").unwrap();
+    /// assert_eq!(smiles.composition(), Some(molecular_formula!(C 11 H 10 N 2 O 2)));
+    ///
+    /// // Elements and isotopes that do not have a defined weight return None
+    /// let smiles = StructuralFormula::from_smiles("[Tc]").unwrap();
+    /// assert_eq!(smiles.composition(), None);
+    /// # }
+    /// ```
     pub fn composition(&self) -> Option<MolecularFormula> {
-        self.atoms.iter().try_fold(MolecularFormula::default(), |acc, (e, i, c)| {
-            e.map_or(Some(acc.clone()), |e| {
-                MolecularFormula::new(
-                    &[(e, *i, 1), (Element::Electron, None, i32::from(-c.value))],
-                    &[],
-                )
-                .map(|s| acc + s)
+        self.atoms
+            .iter()
+            .try_fold(MolecularFormula::default(), |acc, (e, i, c)| {
+                e.map_or(Some(acc.clone()), |e| {
+                    MolecularFormula::new(
+                        &[(e, *i, 1), (Element::Electron, None, i32::from(-c.value))],
+                        &[],
+                    )
+                    .map(|s| acc + s)
+                })
             })
-        })
+            .map(|f| f.simplify())
     }
 
     /// Infer missing elements in this graph, given a lookup list of groups for each amount of
