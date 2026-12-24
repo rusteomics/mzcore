@@ -11,7 +11,7 @@ use crate::{
 ///
 /// Chimeric information is currently not stored so will be deleted if read in from SMILES and
 /// exported again.
-#[derive(Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct StructuralFormula {
     /// The atoms (or nodes in the graph) with the element, isotope, and charge
     pub atoms: Vec<(Option<Element>, Option<NonZeroU16>, Charge)>,
