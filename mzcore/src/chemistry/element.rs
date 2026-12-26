@@ -840,7 +840,11 @@ impl Element {
 
     /// Get all available isotopes (N, mass, abundance)
     pub fn isotopes(self) -> &'static [(u16, Mass, f64)] {
-        &ELEMENTAL_DATA[self as usize - 1].2
+        if self == Self::Electron {
+            &[]
+        } else {
+            &ELEMENTAL_DATA[self as usize - 1].2
+        }
     }
 
     /// The mass of the specified isotope of this element (if that isotope exists)

@@ -389,4 +389,7 @@ Id,Example,Source,Key,Notes
 387,"SEK[XLMOD:09070]UENC",example,"ignore","Note that the name of this modification cannot be written thanks to the unpaired ["
 388,"<[TMT6plex]@W,N-term>ATPEILTWNSIGCLK",example,"just_parse",""
 389,"A[+1#XL1]A//A[#XL1]A/2",example,"",""
+390,"PEPTIDFE/[H-1:z+1^-1]",example,"casing_specific",""
+391,"PEPTIDFE/-1",example,"",""
+392,"PEPTID[Formula:H1:z-1]FE",example,"casing_specific",""
 );
