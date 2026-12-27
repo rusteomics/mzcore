@@ -963,7 +963,7 @@ impl<'ontologies, R: BufRead> MzSpecLibTextParser<'ontologies, R> {
             Some(v) => {
                 let v = v.trim();
                 if !v.is_empty() && v != "?" {
-                    let (annots, _) = Fragment::mz_paf_inner::<false>(
+                    let (annots, _) = Fragment::mz_paf_inner::<false, false>(
                         &self.current_context().lines(0, buf),
                         buf,
                         field_offset..field_offset + v.len(),

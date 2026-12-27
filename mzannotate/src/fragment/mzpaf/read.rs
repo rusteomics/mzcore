@@ -64,7 +64,7 @@ impl Fragment<OutputMolecularFormula> {
         ontologies: &Ontologies,
         interpretation: &[(NonZeroU32, AnalyteTarget)],
     ) -> ParserResult<'a, Vec<Self>, BasicKind> {
-        Self::mz_paf_inner::<false>(
+        Self::mz_paf_inner::<false, false>(
             &Context::default().lines(0, line),
             line,
             0..line.len(),
@@ -84,7 +84,7 @@ impl Fragment<OutputMolecularFormula> {
         ontologies: &Ontologies,
         interpretation: &[(NonZeroU32, AnalyteTarget)],
     ) -> ParserResult<'a, Vec<Self>, BasicKind> {
-        Self::mz_paf_inner::<true>(
+        Self::mz_paf_inner::<true, false>(
             &Context::default().lines(0, line),
             line,
             0..line.len(),
@@ -100,14 +100,14 @@ impl Fragment<OutputMolecularFormula> {
     ///
     /// # Errors
     /// When the annotation does not follow the format.
-    pub(crate) fn mz_paf_inner<'a, const STRICT: bool>(
+    pub(crate) fn mz_paf_inner<'a, const STRICT: bool, const NIGHTLY: bool>(
         base_context: &Context<'a>,
         line: &'a str,
         range: Range<usize>,
         ontologies: &Ontologies,
         interpretation: &[(NonZeroU32, AnalyteTarget)],
     ) -> ParserResult<'a, Vec<Self>, BasicKind> {
-        parse_intermediate_representation::<STRICT>(
+        parse_intermediate_representation::<STRICT, NIGHTLY>(
             base_context,
             line,
             range,
@@ -156,7 +156,7 @@ impl Fragment<OutputMolecularFormula> {
 /// Parse a mzPAF line into the internal representation, see [`parse_mz_paf`] for more information.
 /// # Errors
 /// When the annotation does not follow the format.
-fn parse_intermediate_representation<'a, const STRICT: bool>(
+fn parse_intermediate_representation<'a, const STRICT: bool, const NIGHTLY: bool>(
     base_context: &Context<'a>,
     line: &'a str,
     range: Range<usize>,
@@ -167,8 +167,13 @@ fn parse_intermediate_representation<'a, const STRICT: bool>(
     let start_range = range.clone();
 
     // Parse first
-    let ((mut range, a), mut errors) =
-        parse_annotation::<STRICT>(base_context, line, range, ontologies, number_of_analytes)?;
+    let ((mut range, a), mut errors) = parse_annotation::<STRICT, NIGHTLY>(
+        base_context,
+        line,
+        range,
+        ontologies,
+        number_of_analytes,
+    )?;
     annotations.push(a);
 
     // Parse any following
@@ -187,8 +192,13 @@ fn parse_intermediate_representation<'a, const STRICT: bool>(
             );
             return Err(errors);
         }
-        let ((r, a), additional_errors) =
-            parse_annotation::<STRICT>(base_context, line, range, ontologies, number_of_analytes)?;
+        let ((r, a), additional_errors) = parse_annotation::<STRICT, NIGHTLY>(
+            base_context,
+            line,
+            range,
+            ontologies,
+            number_of_analytes,
+        )?;
         errors.extend_from_slice(&additional_errors);
         range = r;
         annotations.push(a);
@@ -228,7 +238,7 @@ fn parse_intermediate_representation<'a, const STRICT: bool>(
 /// Parse a single mzPAF peak annotation.
 /// # Errors
 /// When the annotation does not follow the format.
-fn parse_annotation<'a, const STRICT: bool>(
+fn parse_annotation<'a, const STRICT: bool, const NIGHTLY: bool>(
     base_context: &Context<'a>,
     line: &'a str,
     range: Range<usize>,
@@ -242,9 +252,9 @@ fn parse_annotation<'a, const STRICT: bool>(
     } else {
         (range, false)
     };
-    let (left_range, analyte_number) = handle!(
+    let (left_range, analyte_number, _peptidoform_number) = handle!(
         errors,
-        parse_analyte_number::<STRICT>(base_context, line, left_range, number_of_analytes)
+        parse_analyte_number::<STRICT, NIGHTLY>(base_context, line, left_range, number_of_analytes)
     );
     let (left_range, ion) = handle!(
         errors,
@@ -252,7 +262,7 @@ fn parse_annotation<'a, const STRICT: bool>(
     );
     let (left_range, neutral_losses) = handle!(
         errors,
-        parse_neutral_loss::<STRICT>(base_context, line, left_range)
+        parse_neutral_loss::<STRICT, NIGHTLY>(base_context, line, left_range)
     );
     let (left_range, isotopes) = handle!(
         errors,
@@ -299,7 +309,7 @@ pub struct PeakAnnotation {
     pub(in crate::fragment) auxiliary: bool,
     pub(in crate::fragment) analyte_number: u32,
     pub(in crate::fragment) ion: IonType,
-    pub(in crate::fragment) neutral_losses: Vec<NeutralLoss>,
+    pub(in crate::fragment) neutral_losses: Vec<(NeutralLoss, Option<String>)>,
     pub(in crate::fragment) isotopes: Vec<(i32, Isotope)>,
     pub(in crate::fragment) charge: MolecularCharge,
     pub(in crate::fragment) deviation: Option<Tolerance<OrderedMassOverCharge>>,
@@ -552,7 +562,7 @@ impl PeakAnnotation {
             isotope: ThinVec::new(),
             peptidoform_ion_index: self.analyte_number.checked_sub(1).map(|a| a as usize), // TODO: figure out how to handle this properly
             peptidoform_index: Some(0),
-            neutral_loss: self.neutral_losses.into(),
+            neutral_loss: self.neutral_losses.iter().map(|(l, _)| l.clone()).collect(),
             deviation: self.deviation,
             confidence: self.confidence.map(Into::into),
             auxiliary: self.auxiliary,
@@ -584,30 +594,24 @@ pub(crate) enum IonType {
 /// Parse a mzPAF analyte number. '1@...'
 /// # Errors
 /// When the ion is not formatted correctly.
-fn parse_analyte_number<'a, const STRICT: bool>(
+fn parse_analyte_number<'a, const STRICT: bool, const NIGHTLY: bool>(
     base_context: &Context<'a>,
     line: &'a str,
     range: Range<usize>,
     number_of_analytes: usize,
-) -> ParserResult<'a, (Range<usize>, u32), BasicKind> {
+) -> ParserResult<'a, (Range<usize>, u32, Option<u32>), BasicKind> {
     next_number::<false, false, u32>(line, range.clone()).map_or_else(
-        || Ok(((range.clone(), 1), Vec::new())),
+        || Ok(((range.clone(), 1, None), Vec::new())),
         |num| {
-            if line.as_bytes().get(num.0 + range.start).copied() != Some(b'@') {
-                return Err(vec![BoxedError::new(
-                    BasicKind::Error,
-                    "Invalid mzPAF analyte number",
-                    "The analyte number should be followed by an at sign '@'",
-                    base_context.clone().add_highlight((0, num.0 + range.start, 1)),
-                )]);
-            }
             let mut errors = Vec::new();
+            let mut offset = num.0;
+
             let number = handle!(single errors,
                 num.2.map_err(|err| {
                     BoxedError::new(
                         BasicKind::Error,
                         "Invalid mzPAF analyte number",
-                        format!("The analyte number number {}", explain_number_error(&err)),
+                        format!("The analyte number {}", explain_number_error(&err)),
                         base_context.clone().add_highlight((0, range.start, num.0)),
                     )
                 })
@@ -617,7 +621,7 @@ fn parse_analyte_number<'a, const STRICT: bool>(
                     BasicKind::Warning,
                     "Invalid mzPAF analyte number",
                     "If there is only one analyte the analyte number should not be written",
-                    base_context.clone().add_highlight((0, num.0 + range.start, 1)),
+                    base_context.clone().add_highlight((0, range.start+offset, 1)),
                 ));
             }
             if number as usize > number_of_analytes {
@@ -625,10 +629,50 @@ fn parse_analyte_number<'a, const STRICT: bool>(
                     BasicKind::Warning,
                     "Invalid mzPAF analyte number",
                     "This analyte ",
-                    base_context.clone().add_highlight((0, num.0 + range.start, 1)),
+                    base_context.clone().add_highlight((0, range.start+offset, 1)),
                 ));
             }
-            Ok(((range.add_start(num.0 + 1), number), Vec::new()))
+
+            let peptidoform_number = if NIGHTLY && line.as_bytes().get(range.start+offset).copied() == Some(b'.') {
+                offset += 1;
+                if let Some(pn) = next_number::<false, false, u32>(line, range.start+offset..range.end) {
+                    offset += pn.0;
+                    match pn.2 {
+                        Ok(n) => Some(n),
+                        Err(err) => {
+                            errors.push(BoxedError::new(
+                                BasicKind::Error,
+                                "Invalid mzPAF analyte peptidoform number",
+                                format!("The analyte peptidoform number {}", explain_number_error(&err)),
+                                base_context.clone().add_highlight((0, range.start, num.0)),
+                            ));
+                            None
+                        }
+                    }
+                } else {
+                    errors.push(BoxedError::new(
+                        BasicKind::Warning,
+                        "Invalid mzPAF analyte peptidoform number",
+                        "If the analyte number is followed by a dot there has to be a peptidoform number next.",
+                        base_context.clone().add_highlight((0, range.start+offset, 1)),
+                    ));
+                    None
+                }
+            } else {
+                None
+            };
+
+            if line.as_bytes().get(range.start+offset).copied() != Some(b'@') {
+                return Err(vec![BoxedError::new(
+                    BasicKind::Error,
+                    "Invalid mzPAF analyte number",
+                    "The analyte number should be followed by an at sign '@'",
+                    base_context.clone().add_highlight((0, range.start+offset, 1)),
+                )]);
+            }
+            offset += 1;
+
+            Ok(((range.add_start(offset), number, peptidoform_number), Vec::new()))
         },
     )
 }
@@ -1238,11 +1282,11 @@ fn parse_ion<'a, const STRICT: bool>(
 /// Parse a neutral loss from the string.
 /// # Errors
 /// If the a neutral loss is detected but is invalid.
-pub(in crate::fragment) fn parse_neutral_loss<'a, const STRICT: bool>(
+pub(in crate::fragment) fn parse_neutral_loss<'a, const STRICT: bool, const NIGHTLY: bool>(
     base_context: &Context<'a>,
     line: &'a str,
     range: Range<usize>,
-) -> ParserResult<'a, (Range<usize>, Vec<NeutralLoss>), BasicKind> {
+) -> ParserResult<'a, (Range<usize>, Vec<(NeutralLoss, Option<String>)>), BasicKind> {
     let mut offset = 0;
     let mut errors = Vec::new();
     let mut neutral_losses = Vec::new();
@@ -1294,82 +1338,82 @@ pub(in crate::fragment) fn parse_neutral_loss<'a, const STRICT: bool>(
             ));
         }
 
-        if line.as_bytes().get(range.start_index() + 1 + offset).copied() == Some(b'[') {
-            let last = handle!(single errors,
-                end_of_enclosure(line, range.start_index() + 2 + offset, b'[', b']').ok_or_else(
-                    || {
-                        BoxedError::new(
-                            BasicKind::Error,
-                            "Unknown mzPAF named neutral loss",
-                            "Opening bracket for neutral loss name was not closed",
-                            base_context.clone().add_highlight((
-                                0,
-                                range.start_index() + 1 + offset,
-                                1,
-                            )),
-                        )
-                    }
-                )
-            );
-            let first = range.start_index() + 2 + offset;
-            let name = &line[first..last];
+        let first = range.start_index() + 1 + offset;
 
-            offset += 3 + last - first; // Sign, brackets, and the name
-
-            if let Some(formula) = MZPAF_NAMED_MOLECULES
-                .iter()
-                .find_map(|n| (n.0.eq_ignore_ascii_case(name)).then_some(n.1.clone()))
-            {
-                neutral_losses.push(match c {
-                    b'+' => NeutralLoss::Gain(amount, formula),
-                    b'-' => NeutralLoss::Loss(amount, formula),
-                    _ => unreachable!(),
-                });
-                if STRICT {
-                    neutral_loss_substrings.push(&line[first - 1..=last]);
-                }
-            } else if let Ok(formula) = MolecularFormula::pro_forma_inner::<false, false>(
-                base_context,
-                line,
-                first - 1..=last,
-            ) {
-                neutral_losses.push(match c {
-                    b'+' => NeutralLoss::Gain(amount, formula),
-                    b'-' => NeutralLoss::Loss(amount, formula),
-                    _ => unreachable!(),
-                });
-                if STRICT {
-                    neutral_loss_substrings.push(&line[first - 1..=last]);
-                }
+        // Detecting the end of a neutral loss is actually kinda hairy.
+        // Greedily consume all alphanumeric characters, and anything enclosed in square brackets
+        // [], as this could be isotopes or names, but do not consume `[M` as this indicates the
+        // start of the charge carriers.
+        let mut stack = 0;
+        let last = handle!(single errors, line[first..]
+        .char_indices()
+        .take_while(|(i, c)| if *c == '[' {
+            if line.as_bytes().get(first+i+1).copied() == Some(b'M') {
+                false
             } else {
+                stack += 1;
+                true
+            }
+        } else if *c == ']' {
+            if stack == 0 {
                 errors.push(BoxedError::new(
                     BasicKind::Error,
-                    "Unknown mzPAF named neutral loss",
-                    "Unknown name",
-                    base_context
-                        .clone()
-                        .add_highlight((0, offset - name.len() - 1, name.len())),
+                    "Invalid mzPAF neutral loss",
+                    "There is one closing bracket too many",
+                    base_context.clone().add_highlight((
+                        0,
+                        first + i,
+                        1,
+                    )),
                 ));
-                return Err(errors);
+            } else {
+                stack -= 1;
+            }
+            true
+        } else {
+            stack > 0 || c.is_ascii_alphanumeric()
+        })
+        .last()
+        .ok_or_else(|| {
+            BoxedError::new(
+                BasicKind::Error,
+                "Invalid mzPAF",
+                "Empty neutral loss", // TODO: this is allowed in case of a cross-linker
+                base_context.clone().add_highlight((0, first..)),
+            )
+        }));
+        let mut last = last.0 + last.1.len_utf8();
+        offset += 1 + last;
+        if stack > 0 {
+            errors.push(BoxedError::new(
+                BasicKind::Error,
+                "Invalid mzPAF neutral loss",
+                "Not all opening brackets are closed",
+                base_context.clone().add_highlight((0, first, first + last)),
+            ));
+        }
+        if line[first..first + last].ends_with("[M") {
+            last -= 2; // Detect any adduct types which might otherwise sneak in
+        }
+        if line[first..first + last].starts_with('[')
+            && line[first..first + last].ends_with(']')
+            && let Some(formula) = MZPAF_NAMED_MOLECULES.iter().find_map(|n| {
+                (n.0.eq_ignore_ascii_case(&line[first + 1..first + last - 1]))
+                    .then_some(n.1.clone())
+            })
+        {
+            neutral_losses.push((
+                match c {
+                    b'+' => NeutralLoss::Gain(amount, formula),
+                    b'-' => NeutralLoss::Loss(amount, formula),
+                    _ => unreachable!(),
+                },
+                None,
+            ));
+            if STRICT {
+                neutral_loss_substrings.push(&line[first..first + last]);
             }
         } else {
-            let first = range.start_index() + 1 + offset;
-            let last = handle!(single errors, line[first..]
-            .char_indices()
-            .take_while(|(_, c)| c.is_ascii_alphanumeric() || *c == '[' || *c == ']')
-            .last()
-            .ok_or_else(|| {
-                BoxedError::new(
-                    BasicKind::Error,
-                    "Invalid mzPAF",
-                    "Empty neutral loss",
-                    base_context.clone().add_highlight((0, first..)),
-                )
-            }));
-            let mut last = last.0 + last.1.len_utf8();
-            if line[first..first + last].ends_with("[M") {
-                last -= 2; // Detect any adduct types which might otherwise sneak in
-            }
             let formula = handle!(single errors, MolecularFormula::pro_forma_inner::<false, false>(
                 base_context,
                 line,
@@ -1389,15 +1433,43 @@ pub(in crate::fragment) fn parse_neutral_loss<'a, const STRICT: bool>(
                     }
                 }
             }
-            neutral_losses.push(match c {
-                b'+' => NeutralLoss::Gain(amount, formula),
-                b'-' => NeutralLoss::Loss(amount, formula),
-                _ => unreachable!(),
-            });
+            let name = if NIGHTLY && line.as_bytes().get(first + last).copied() == Some(b'#') {
+                let start_of_name = first + last + 1;
+                match line[start_of_name..]
+                    .char_indices()
+                    .take_while(|(_, c)| c.is_ascii_alphanumeric())
+                    .last()
+                {
+                    Some(end_of_name) => {
+                        let len_name = end_of_name.0 + end_of_name.1.len_utf8();
+                        offset += 1 + len_name;
+                        Some(line[start_of_name..start_of_name + len_name].to_string())
+                    }
+                    None => {
+                        errors.push(BoxedError::new(
+                            BasicKind::Error,
+                            "Invalid mzPAF",
+                            "Empty cross-link name",
+                            base_context.clone().add_highlight((0, start_of_name..)),
+                        ));
+                        None
+                    }
+                }
+            } else {
+                None
+            };
+
+            neutral_losses.push((
+                match c {
+                    b'+' => NeutralLoss::Gain(amount, formula),
+                    b'-' => NeutralLoss::Loss(amount, formula),
+                    _ => unreachable!(),
+                },
+                name,
+            ));
             if STRICT {
                 neutral_loss_substrings.push(&line[first..first + last]);
             }
-            offset += 1 + last;
         }
     }
     if STRICT {
@@ -1417,7 +1489,7 @@ pub(in crate::fragment) fn parse_neutral_loss<'a, const STRICT: bool>(
         let def = MolecularFormula::default();
         if neutral_losses
             .iter()
-            .map(|l| match l {
+            .map(|(l, _)| match l {
                 NeutralLoss::Gain(_, f) | NeutralLoss::Loss(_, f) => f,
                 NeutralLoss::SideChainLoss(..) => &def,
             })
@@ -1956,37 +2028,37 @@ static MZPAF_NAMED_MOLECULES: LazyLock<Vec<(&str, MolecularFormula)>> = LazyLock
 #[allow(clippy::missing_panics_doc)]
 fn neutral_loss() {
     assert_eq!(
-        parse_neutral_loss::<false>(&Context::default(), "-H2O", 0..4),
+        parse_neutral_loss::<false, false>(&Context::default(), "-H2O", 0..4),
         Ok((
-            (4..4, vec![NeutralLoss::Loss(
-                1,
-                molecular_formula!(H 2 O 1)
+            (4..4, vec![(
+                NeutralLoss::Loss(1, molecular_formula!(H 2 O 1)),
+                None
             )]),
             Vec::new()
         ))
     );
     assert_eq!(
-        parse_neutral_loss::<false>(&Context::default(), "+H2O", 0..4),
+        parse_neutral_loss::<false, false>(&Context::default(), "+H2O", 0..4),
         Ok((
-            (4..4, vec![NeutralLoss::Gain(
-                1,
-                molecular_formula!(H 2 O 1)
+            (4..4, vec![(
+                NeutralLoss::Gain(1, molecular_formula!(H 2 O 1)),
+                None
             )]),
             Vec::new()
         ))
     );
     assert_eq!(
-        parse_neutral_loss::<false>(&Context::default(), "+NH3", 0..4),
+        parse_neutral_loss::<false, false>(&Context::default(), "+NH3", 0..4),
         Ok((
-            (4..4, vec![NeutralLoss::Gain(
-                1,
-                molecular_formula!(N 1 H 3)
+            (4..4, vec![(
+                NeutralLoss::Gain(1, molecular_formula!(N 1 H 3)),
+                None
             )]),
             Vec::new()
         ))
     );
     assert_eq!(
-        parse_neutral_loss::<false>(&Context::default(), "/-0.0008", 0..8),
+        parse_neutral_loss::<false, false>(&Context::default(), "/-0.0008", 0..8),
         Ok(((0..8, vec![]), Vec::new()))
     );
 }
@@ -2005,7 +2077,8 @@ fn parse_correctly() {
     )];
     let a = "y8^2/-0.0017";
     let ((_, parse_a), _) =
-        parse_annotation::<false>(&Context::default(), a, 0..a.len(), &ontologies, 1).unwrap();
+        parse_annotation::<false, false>(&Context::default(), a, 0..a.len(), &ontologies, 1)
+            .unwrap();
     assert!(!parse_a.auxiliary);
     assert_eq!(parse_a.analyte_number, 1);
     assert_eq!(
@@ -2030,7 +2103,8 @@ fn parse_correctly() {
 
     let b = "y8+i^2/0.0002";
     let ((_, parse_b), _) =
-        parse_annotation::<false>(&Context::default(), b, 0..b.len(), &ontologies, 1).unwrap();
+        parse_annotation::<false, false>(&Context::default(), b, 0..b.len(), &ontologies, 1)
+            .unwrap();
     assert!(!parse_b.auxiliary);
     assert_eq!(parse_b.analyte_number, 1);
     assert_eq!(

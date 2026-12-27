@@ -127,6 +127,57 @@ macro_rules! mzpaf_test {
             };
         }
     };
+    (nightly $case:literal, $name:ident) => {
+        #[test]
+        fn $name() {
+            use itertools::Itertools;
+            let res = $crate::fragment::Fragment::mz_paf_inner::<true, true>(
+                &context_error::Context::default().lines(0, $case),
+                $case,
+                0..$case.len(),
+                &mzcore::ontology::STATIC_ONTOLOGIES,
+                BASIC_ANALYTES.as_slice(),
+            );
+            match res {
+                Err(err) => {
+                    println!("Failed: '{}'", $case);
+                    println!("{err:?}");
+                    panic!("Failed test")
+                }
+                Ok((res, warnings)) => {
+                    let back = res.iter().map(|a| a.to_mz_paf_string()).join(",");
+                    let res_back = $crate::fragment::Fragment::mz_paf_strict(
+                        &back,
+                        &mzcore::ontology::STATIC_ONTOLOGIES,
+                        BASIC_ANALYTES.as_slice(),
+                    );
+                    match res_back {
+                        Ok((res_back, warnings)) => {
+                            let back_back = res_back.iter().map(|a| a.to_mz_paf_string()).join(",");
+                            assert_eq!(
+                                back, back_back,
+                                "{back} != {back_back} (from input: {})",
+                                $case
+                            );
+                            if !warnings.is_empty() {
+                                println!("{warnings:?}");
+                                panic!("Output was not fully spec compliant")
+                            }
+                        }
+                        Err(err) => {
+                            println!("Failed: '{}' was exported as '{back}'", $case);
+                            println!("{err:?}");
+                            panic!("Failed test")
+                        }
+                    }
+                    if !warnings.is_empty() {
+                        println!("{warnings:?}");
+                        panic!("Failed test")
+                    }
+                }
+            };
+        }
+    };
     (ne strict $case:literal, $name:ident) => {
         #[test]
         fn $name() {
@@ -234,7 +285,7 @@ mzpaf_test!(strict "y2-H2O-NH3", spec_positive_65);
 mzpaf_test!(strict "p-2H2O-HPO3-[TMT6plex]", spec_positive_66);
 mzpaf_test!(strict "p-2[iTRAQ115]", spec_positive_67);
 mzpaf_test!(strict "p-CO-H2O-HPO3-[iTRAQ116]", spec_positive_68);
-mzpaf_test!(strict "y2-NH3-[2H1]", spec_positive_69);
+mzpaf_test!(strict "y2-NH3-[2H1]O", spec_positive_69);
 mzpaf_test!(strict "y5-H2[18O1][M+Na]", spec_positive_70);
 mzpaf_test!(strict "y12+i", spec_positive_71);
 mzpaf_test!(strict "y12+i13C", spec_positive_72);
@@ -254,6 +305,37 @@ mzpaf_test!(strict "&y7/0.002", spec_positive_85);
 mzpaf_test!(strict "b6-H2O/-0.005,&y7/0.003", spec_positive_86);
 mzpaf_test!(strict "y12-H2O^2/7.4ppm*0.70", spec_positive_87);
 mzpaf_test!(strict "y12/3.4ppm*0.85,b9-NH3/5.2ppm*0.05", spec_positive_88);
+
+// mzpaf_test!(nightly "1.1@y5", spec_1_1_positive_1);
+// mzpaf_test!(nightly "1.1@y5+C2H4#XLDSS", spec_1_1_positive_2);
+// mzpaf_test!(nightly "1.1@y5+#XLDSS", spec_1_1_positive_3);
+// mzpaf_test!(nightly "1.1@p+C2H4#XL1", spec_1_1_positive_4);
+// mzpaf_test!(nightly "1.1@y5//2y6", spec_1_1_positive_5);
+// mzpaf_test!(nightly "1.1@p//2p+C4H6O2N1#XLTRI", spec_1_1_positive_6);
+// mzpaf_test!(nightly "0.1@y5//2y6{PRO[+C4H8#XL1]FORMA//OT[#XL1]HER}+C2H5#XL1",
+// spec_1_1_positive_7); mzpaf_test!(nightly "1@p^4", spec_1_1_positive_8);
+// mzpaf_test!(nightly "1.2@y9^3", spec_1_1_positive_9);
+// mzpaf_test!(nightly "1.1@b5//2y9^2", spec_1_1_positive_10);
+// mzpaf_test!(nightly "1.1@b5//2m4:10", spec_1_1_positive_11);
+// mzpaf_test!(nightly "1.1@p+C3H4O2S#XLDSSO^3", spec_1_1_positive_12);
+// mzpaf_test!(nightly "1.2@p+C3H2O#XLDSSO^3", spec_1_1_positive_13);
+// mzpaf_test!(nightly "1.2@y12+C3H2O2#XLDSSO^2", spec_1_1_positive_14);
+// mzpaf_test!(nightly "1.2@y8^2", spec_1_1_positive_15);
+// mzpaf_test!(nightly "1.2@b13^2", spec_1_1_positive_16);
+// mzpaf_test!(nightly "1@p^6", spec_1_1_positive_17);
+// mzpaf_test!(nightly "1.2@p+C3H2O#XLDAAO1^4", spec_1_1_positive_18);
+// mzpaf_test!(nightly "1.2@p+C3H2O#XLDAAO1+C3H4O2S#XLDAAO2^2", spec_1_1_positive_19);
+// mzpaf_test!(nightly "1.3@p+C5H7O2#XLTSTO^2", spec_1_1_positive_20);
+// mzpaf_test!(nightly "1.3@p//2p+C10H14O4#XLTSTO^4", spec_1_1_positive_21);
+// mzpaf_test!(nightly "1@b2//y6", spec_1_1_positive_22);
+// mzpaf_test!(nightly "1@b2//m7:11", spec_1_1_positive_23);
+// mzpaf_test!(nightly "1@b11+C3H4O2S#XLDSSO^2", spec_1_1_positive_24);
+// mzpaf_test!(nightly "1@m4:11+C3H4O2S#XLDSSO^2", spec_1_1_positive_25);
+// mzpaf_test!(nightly "1.2@m5:13^4", spec_1_1_positive_26);
+// mzpaf_test!(nightly "1.2@b9+C3H4O2S#XLDSSO2^4", spec_1_1_positive_27);
+// mzpaf_test!(nightly "1.2@p+C10H14O4#XLTSTO^3", spec_1_1_positive_28);
+// mzpaf_test!(nightly "1.2@b3//2y7+C10H14O4#XLTSTO", spec_1_1_positive_29);
+// mzpaf_test!(nightly "1@b5//m10:13//y1^4", spec_1_1_positive_30);
 
 mzpaf_test!(ne r"0@y4{Mar^2dation]ACK}-CH4OS", fuzz_0);
 mzpaf_test!(ne r"y4-4", fuzz_1);
@@ -300,3 +382,4 @@ mzpaf_test!(ne "y5[M+na]", hand_test_15);
 mzpaf_test!(ne "y5+h", hand_test_16);
 mzpaf_test!(ne strict "y5+H2O+H2O", hand_test_17);
 mzpaf_test!(ne strict "p^1", hand_test_18);
+mzpaf_test!(strict "p-[TMT126-ETD]", hand_test_19);
